@@ -237,4 +237,14 @@ if ($('installAppBtn')) {
   };
 }
 
+// Auto-fill Org Code & Employee ID when opened from Employee QR Code
+try {
+  const qs = new URLSearchParams(window.location.search);
+  const qOrg = qs.get('org');
+  const qEmp = qs.get('emp');
+  if (qOrg && $('orgCode')) $('orgCode').value = qOrg.trim().toUpperCase();
+  if (qEmp && $('empId')) $('empId').value = qEmp.trim().toUpperCase();
+  if (qOrg && qEmp && $('empPin')) $('empPin').focus();
+} catch {}
+
 if (token) enterDash();

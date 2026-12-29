@@ -384,6 +384,7 @@ async function loadEmployees() {
             <td>${e.usedCL} / ${e.annualCL}</td>
             <td style="display:flex;gap:4px;flex-wrap:wrap">
               <button class="btn-pri btn-sm" onclick="editEmployee('${esc(e.employeeId)}')">Edit / CL</button>
+              <button class="btn-ok btn-sm" onclick="showEmpQr('${esc(e.employeeId)}','${esc(e.name)}','${esc(e.mobile || '')}')">📱 QR</button>
               <button class="btn-ok btn-sm" onclick="copyEmpLogin('${esc(e.employeeId)}','${esc(e.name)}')">Copy Login</button>
               <button class="btn-ghost btn-sm" onclick="toggleEmpLogin('${esc(e.employeeId)}', ${isActive ? 'false' : 'true'})">${isActive ? 'Block Login' : 'Allow Login'}</button>
               <button class="btn-ghost btn-sm" onclick="changeEmpPin('${esc(e.employeeId)}')">Set PIN</button>
@@ -432,13 +433,54 @@ $('addEmpBtn').onclick = async () => {
 };
 
 function copyEmpLogin(empId, empName) {
-  const appUrl = new URL('../employee-app/', window.location.href).href;
-  const text = `Attendance App Login (${tenant.orgName})\nName: ${empName}\nApp Link: ${appUrl}\nOrg Code: ${tenant.tenantCode}\nEmployee ID: ${empId}\nPIN: (your assigned PIN)`;
+  const appUrl = new URL(`../employee-app/?org=${encodeURIComponent(tenant.tenantCode)}&emp=${encodeURIComponent(empId)}`, window.location.href).href;
+  const text = `Attendance App Login (${tenant.orgName})\nName: ${empName}\nApp Link (Auto-Fill): ${appUrl}\nOrg Code: ${tenant.tenantCode}\nEmployee ID: ${empId}\nPIN: (your assigned PIN)`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => showMsg($('empMsg'), `Login details copied for ${empId}. Share on WhatsApp!`)).catch(() => prompt('Copy login details:', text));
   } else {
     prompt('Copy login details:', text);
   }
+}
+
+function showEmpQr(empId, empName, empMobile) {
+  const appUrl = new URL(`../employee-app/?org=${encodeURIComponent(tenant.tenantCode)}&emp=${encodeURIComponent(empId)}`, window.location.href).href;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(appUrl)}`;
+  const win = window.open('', '_blank', 'width=460,height=640');
+  if (!win) return alert('Please allow popups to view/print the QR card.');
+  win.document.write(`<!doctype html><html><head><title>QR Card - ${esc(empName)}</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,sans-serif;background:#f1f5f9;margin:0;padding:20px;display:flex;justify-content:center}
+    .card{background:#fff;border:2px solid #0f172a;border-radius:16px;padding:22px;width:360px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.1)}
+    h2{margin:0 0 4px;font-size:18px;color:#0f172a}
+    .sub{font-size:12px;color:#475569;margin-bottom:14px}
+    .qr{border:1px solid #cbd5e1;border-radius:12px;padding:8px;display:inline-block;background:#fff}
+    .qr img{display:block;width:220px;height:220px}
+    .info{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:14px 0;font-size:13px;line-height:1.6}
+    .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+    button{cursor:pointer;border:none;border-radius:8px;padding:8px 14px;font-weight:600;font-size:12px}
+    .b-pri{background:#2563eb;color:#fff}.b-ok{background:#16a34a;color:#fff}
+    .footer{margin-top:16px;padding-top:8px;border-top:1px solid #cbd5e1;font-size:10px;color:#64748b}
+    @media print{body{background:#fff;padding:0}.btns{display:none}}
+  </style></head><body>
+  <div class="card">
+    <h2>${esc(tenant.orgName)}</h2>
+    <div class="sub">Scan QR to open Employee GPS Attendance App</div>
+    <div class="qr"><img src="${qrUrl}" alt="Employee App QR Code" /></div>
+    <div class="info">
+      <strong>${esc(empName)}</strong><br/>
+      Org Code: <strong>${esc(tenant.tenantCode)}</strong><br/>
+      Employee ID: <strong>${esc(empId)}</strong>
+    </div>
+    <div style="font-size:10px;color:#64748b;word-break:break-all">${esc(appUrl)}</div>
+    <div class="btns">
+      <button class="b-pri" onclick="window.print()">🖨️ Print QR</button>
+      <button class="b-ok" onclick="window.open('https://wa.me/${formatWhatsAppNumber(empMobile)}?text=' + encodeURIComponent('📱 *Employee Attendance App Link*\\nOrg: ${esc(tenant.orgName)}\\nName: ${esc(empName)}\\nOrg Code: ${esc(tenant.tenantCode)}\\nEmployee ID: ${esc(empId)}\\n\\nOpen Link: ${appUrl}\\nQR Code: ${qrUrl}'), '_blank')">💬 WhatsApp</button>
+    </div>
+    <div class="footer">Powered by SoumyaInfotech | Contact: 9776016457 | www.stardot.co.in</div>
+  </div>
+  </body></html>`);
+  win.document.close();
+  win.focus();
 }
 
 async function toggleEmpLogin(id, allow) {
