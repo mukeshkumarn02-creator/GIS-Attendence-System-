@@ -142,6 +142,9 @@ async function reviewLeave(id, status) {
   }
 }
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -150,7 +153,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 if ($('installAppBtn')) {
   $('installAppBtn').onclick = async () => {
     if (!deferredInstallPrompt) {
-      return alert('Mobile par install karne ke liye browser menu (⋮) kholein aur "Add to Home screen / Install app" select karein.');
+      return alert('1-Click Install: Chrome/Edge address bar ke Install icon par click karein (ya Mobile menu ⋮ → Add to Home screen / Install app).');
     }
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice;
