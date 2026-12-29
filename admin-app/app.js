@@ -182,12 +182,16 @@ async function reviewLeave(id, status) {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
 }
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
+  if ($('installAppBtn')) {
+    $('installAppBtn').textContent = '⬇️ Tap Here to Install App (1-Click)';
+    $('installAppBtn').style.background = '#16a34a';
+  }
 });
 if ($('installAppBtn')) {
   $('installAppBtn').onclick = async () => {
