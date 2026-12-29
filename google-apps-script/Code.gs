@@ -360,6 +360,30 @@ function getTenantSS(tenantRow) {
   return ss;
 }
 
+function formatTimeIST(val) {
+  if (!val && val !== 0) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Kolkata', 'HH:mm');
+  }
+  var s = String(val).trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    var d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      return Utilities.formatDate(d, 'Asia/Kolkata', 'HH:mm');
+    }
+  }
+  return s;
+}
+
+function formatDateIST(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Kolkata', 'yyyy-MM-dd');
+  }
+  return String(val).slice(0, 10);
+}
+
 function readTable(ss, tabName) {
   var sh = ss.getSheetByName(tabName);
   if (!sh) return [];
@@ -372,11 +396,18 @@ function readTable(ss, tabName) {
     if (row.every(function (v) { return v === '' || v === null; })) continue;
     var obj = { _rowIndex: i + 1 };
     for (var j = 0; j < headers.length; j++) {
+      var h = headers[j];
       var val = row[j];
       if (val instanceof Date) {
-        val = val.toISOString();
+        if (h === 'shift_start' || h === 'shift_end' || h === 'in_time' || h === 'out_time') {
+          val = Utilities.formatDate(val, 'Asia/Kolkata', h === 'in_time' || h === 'out_time' ? 'HH:mm:ss' : 'HH:mm');
+        } else if (h === 'date' || h === 'from_date' || h === 'to_date') {
+          val = Utilities.formatDate(val, 'Asia/Kolkata', 'yyyy-MM-dd');
+        } else {
+          val = val.toISOString();
+        }
       }
-      obj[headers[j]] = val;
+      obj[h] = val;
     }
     rows.push(obj);
   }
@@ -605,8 +636,8 @@ function sanitizeEmployee(e) {
     annualCL: annual,
     usedCL: used,
     remainingCL: Math.max(0, annual - used),
-    shiftStart: String(e.shift_start || '10:00'),
-    shiftEnd: String(e.shift_end || '16:00'),
+    shiftStart: formatTimeIST(e.shift_start || '10:00'),
+    shiftEnd: formatTimeIST(e.shift_end || '16:00'),
     relaxationMinutes: Number(e.relaxation_minutes || 10),
     adminEnabled: e.admin_enabled === true || Number(e.admin_enabled) === 1 || String(e.admin_enabled) === 'true',
     createdAt: String(e.created_at || ''),
@@ -984,8 +1015,8 @@ function routeRequest(method, pathname, query, body, token) {
         first_login: '',
         annual_cl: Number(body.annualCL === undefined ? 12 : body.annualCL),
         used_cl: 0,
-        shift_start: String(body.shiftStart || '10:00'),
-        shift_end: String(body.shiftEnd || '16:00'),
+        shift_start: "'" + String(body.shiftStart || '10:00').trim(),
+        shift_end: "'" + String(body.shiftEnd || '16:00').trim(),
         relaxation_minutes: Number(body.relaxationMinutes === undefined ? 10 : body.relaxationMinutes),
         admin_enabled: body.adminEnabled ? 1 : 0,
         created_at: nowIso,

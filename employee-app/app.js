@@ -10,6 +10,19 @@ let state = { zones: [], lastPos: null };
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+function fmtDateIN(val) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(val || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(val || '—');
+}
+function fmtTimeIST(val) {
+  const s = String(val || '').trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s;
+  const d = new Date(s);
+  if (!Number.isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d);
+  }
+  return s || '—';
+}
 function showMsg(el, text, isErr = false) {
   el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
 }
@@ -143,7 +156,7 @@ async function loadHistory() {
         .slice(0, 12)
         .map(
           (h) => `<div class="hist-item">
-            <div><strong>${esc(h.date)}</strong><div class="muted">In: ${esc(h.in_time || '—')} | Out: ${esc(h.out_time || '—')}</div></div>
+            <div><strong>${esc(fmtDateIN(h.date))}</strong><div class="muted">In: ${esc(h.in_time ? fmtTimeIST(h.in_time) : '—')} | Out: ${esc(h.out_time ? fmtTimeIST(h.out_time) : '—')}</div></div>
             <span class="pill ${h.status === 'Present' ? 'p-ok' : h.status === 'Pending approval' ? 'p-warn' : 'p-bad'}">${esc(h.status)}</span>
           </div>`
         )

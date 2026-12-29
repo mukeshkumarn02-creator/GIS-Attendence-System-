@@ -4,6 +4,19 @@ let token = localStorage.getItem('gisAdminAppToken') || '';
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+function fmtDateIN(val) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(val || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(val || '—');
+}
+function fmtTimeIST(val) {
+  const s = String(val || '').trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s;
+  const d = new Date(s);
+  if (!Number.isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d);
+  }
+  return s || '—';
+}
 async function api(path, opts = {}) {
   return await window.gisApi(path, opts, token);
 }
@@ -58,7 +71,7 @@ async function loadAll() {
           .map(
             (a) => `<div class="item">
               <strong>${esc(a.employee_id)} — ${esc(a.employee_name || '')}</strong>
-              <div class="muted">${esc(a.date)} • In: ${esc(a.in_time)} (${a.late_minutes} min late)</div>
+              <div class="muted">${esc(fmtDateIN(a.date))} • In: ${esc(a.in_time ? fmtTimeIST(a.in_time) : '—')} (${a.late_minutes} min late)</div>
               <div style="display:flex;gap:8px;margin-top:6px">
                 <button class="btn-ok" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
                 <button class="btn-bad" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>
@@ -74,7 +87,7 @@ async function loadAll() {
           .map(
             (l) => `<div class="item">
               <strong>${esc(l.employee_id)} — ${esc(l.employee_name || '')}</strong>
-              <div class="muted">${esc(l.from_date)} to ${esc(l.to_date)} • ${esc(l.reason)}</div>
+              <div class="muted">${esc(fmtDateIN(l.from_date))} to ${esc(fmtDateIN(l.to_date))} • ${esc(l.reason)}</div>
               <div style="display:flex;gap:8px;margin-top:6px">
                 <button class="btn-ok" onclick="reviewLeave(${l.id},'Approved')">Approve</button>
                 <button class="btn-bad" onclick="reviewLeave(${l.id},'Rejected')">Reject</button>
@@ -90,7 +103,7 @@ async function loadAll() {
           .map(
             (a) => `<div class="item">
               <strong>${esc(a.employee_id)} — ${esc(a.employee_name || '')}</strong>
-              <div class="muted">In: ${esc(a.in_time || '—')} | Out: ${esc(a.out_time || '—')} • ${esc(a.status)}</div>
+              <div class="muted">In: ${esc(a.in_time ? fmtTimeIST(a.in_time) : '—')} | Out: ${esc(a.out_time ? fmtTimeIST(a.out_time) : '—')} • ${esc(a.status)}</div>
             </div>`
           )
           .join('')

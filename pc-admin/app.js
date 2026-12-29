@@ -6,6 +6,69 @@ function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function fmtTimeIST(val, includeSec = false) {
+  if (!val) return '—';
+  const s = String(val).trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+    const parts = s.split(':');
+    const hh = parts[0].padStart(2, '0');
+    const mm = parts[1].padStart(2, '0');
+    const ss = (parts[2] || '00').padStart(2, '0');
+    return includeSec ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      // Handle Google Sheets 1899-12-30 time epoch in UTC+5:30 cleanly
+      const opts = {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      };
+      if (includeSec) opts.second = '2-digit';
+      return new Intl.DateTimeFormat('en-GB', opts).format(d);
+    }
+  }
+  return s;
+}
+
+function fmtDateIN(val) {
+  if (!val) return '—';
+  const s = String(val).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(s);
+  if (!Number.isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(d);
+  }
+  return s;
+}
+
+function fmtDateTimeIN(val) {
+  if (!val) return 'Not synced yet';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(d);
+  const timePart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(d);
+  return `${datePart}, ${timePart} IST`;
+}
+
 function showMsg(el, text, isErr = false) {
   el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
 }
@@ -183,7 +246,7 @@ function renderGoogleSheetBox() {
     $('gsStatus').innerHTML = `<span class="badge b-warn">Setup Needed</span>`;
   }
   $('gsLastSync').textContent = tenant.gsheetLastSync
-    ? new Date(tenant.gsheetLastSync).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+    ? fmtDateTimeIN(tenant.gsheetLastSync)
     : 'Not synced yet';
 
   const openDash = $('dashOpenSheetLink');
@@ -287,7 +350,7 @@ async function loadEmployees() {
             <td><code>${esc(e.employeeId)}</code></td>
             <td><strong>${esc(e.name)}</strong><br/><span class="muted">${esc(e.mobile)}</span></td>
             <td>${esc(e.role)}<br/><span class="muted">${esc(e.department)}</span></td>
-            <td>${esc(e.shiftStart)} - ${esc(e.shiftEnd)}</td>
+            <td>${esc(fmtTimeIST(e.shiftStart))} - ${esc(fmtTimeIST(e.shiftEnd))} IST</td>
             <td>
               ${isActive ? `<span class="badge b-ok">Login Allowed</span>` : `<span class="badge b-bad">Login Blocked</span>`}
               ${e.adminEnabled ? `<br/><span class="badge b-pri" style="margin-top:3px">Admin App</span>` : ''}
@@ -463,10 +526,10 @@ async function loadAttendance(dateFilter = '') {
     ? data.attendance
         .map(
           (a) => `<tr>
-            <td>${esc(a.date)}</td>
+            <td>${esc(fmtDateIN(a.date))}</td>
             <td><strong>${esc(a.employee_id)}</strong><br/><span class="muted">${esc(a.employee_name || '')}</span></td>
-            <td>${esc(a.in_time || '—')}</td>
-            <td>${esc(a.out_time || '—')}</td>
+            <td>${esc(a.in_time ? fmtTimeIST(a.in_time, true) : '—')}</td>
+            <td>${esc(a.out_time ? fmtTimeIST(a.out_time, true) : '—')}</td>
             <td>${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}<br/><span class="muted">${a.in_distance_m != null ? `${Math.round(a.in_distance_m)}m` : ''}</span></td>
             <td><span class="badge ${a.status === 'Present' ? 'b-ok' : a.status === 'Pending approval' ? 'b-warn' : 'b-bad'}">${esc(a.status)}</span></td>
             <td>
@@ -591,7 +654,7 @@ async function loadLeaves() {
           (l) => `<tr>
             <td><strong>${esc(l.employee_id)}</strong><br/><span class="muted">${esc(l.employee_name || '')}</span></td>
             <td>${esc(l.type)}</td>
-            <td>${esc(l.from_date)} to ${esc(l.to_date)}</td>
+            <td>${esc(fmtDateIN(l.from_date))} to ${esc(fmtDateIN(l.to_date))}</td>
             <td>${l.days}</td>
             <td>${esc(l.reason)}</td>
             <td><span class="badge ${l.status === 'Approved' ? 'b-ok' : l.status === 'Rejected' ? 'b-bad' : 'b-warn'}">${esc(l.status)}</span></td>
