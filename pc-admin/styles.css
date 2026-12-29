@@ -71,4 +71,6 @@ th { background:#f8fafc; font-size:11px; text-transform:uppercase; color:var(--m
 .muted { color:var(--mut); font-size:12px; }
 .feat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
 .feat-item { border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; display:flex; justify-content:space-between; align-items:center; }
+.app-footer { margin-top:20px; padding:10px 12px; text-align:center; font-size:11px; color:var(--mut); border-top:1px solid var(--line); }
+.app-footer a { color:var(--pri); text-decoration:none; }
 @media (max-width:860px) { .layout { grid-template-columns:1fr; } aside { flex-direction:row; flex-wrap:wrap; } .brand { width:100%; } }

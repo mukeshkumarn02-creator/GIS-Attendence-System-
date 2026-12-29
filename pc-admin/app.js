@@ -199,6 +199,7 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
     if (view === 'employees') loadEmployees();
     if (view === 'zones') loadZones();
     if (view === 'attendance') loadAttendance();
+    if (view === 'att-report') loadAttendanceReport();
     if (view === 'leaves') loadLeaves();
     if (view === 'settings') loadSettings();
     if (view === 'plan') renderPlan();
@@ -734,6 +735,7 @@ function printEmployeeReport(empId) {
     <tr><td>Rejected Leaves</td><td>${r.rejectedLeaves}</td></tr>
   </table>
   <p style="margin-top:24px;text-align:right"><button onclick="window.print()" style="padding:8px 18px;font-size:14px;cursor:pointer">🖨️ Print Report</button></p>
+  <div style="margin-top:28px;padding-top:8px;border-top:1px solid #cbd5e1;text-align:center;font-size:10px;color:#64748b">Powered by SoumyaInfotech | Contact for Support: 9776016457 | Web: www.stardot.co.in</div>
   </body></html>`);
   win.document.close();
   win.focus();
@@ -763,6 +765,274 @@ $('lrExportCsvBtn').onclick = async () => {
     showMsg($('leaveMsg'), e.message, true);
   }
 };
+
+// ───────────────────── ONTIME-STYLE ATTENDANCE REPORT ─────────────────────
+let cachedAttReportRows = [];
+let cachedAttReportSummary = [];
+
+function setArDatesByMode(mode) {
+  const now = new Date();
+  const toIso = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  if (mode === 'daily') {
+    const t = toIso(now);
+    $('arFrom').value = t;
+    $('arTo').value = t;
+  } else if (mode === 'weekly') {
+    const from = new Date(now.getTime() - 6 * 86400000);
+    $('arFrom').value = toIso(from);
+    $('arTo').value = toIso(now);
+  } else if (mode === 'monthly') {
+    const from = new Date(now.getFullYear(), now.getMonth(), 1);
+    $('arFrom').value = toIso(from);
+    $('arTo').value = toIso(now);
+  }
+}
+
+if ($('arMode')) {
+  $('arMode').onchange = () => {
+    setArDatesByMode($('arMode').value);
+    loadAttendanceReport();
+  };
+}
+if ($('arApplyBtn')) $('arApplyBtn').onclick = () => loadAttendanceReport();
+
+async function loadAttendanceReport() {
+  if (!$('arFrom').value || !$('arTo').value) {
+    setArDatesByMode($('arMode').value || 'monthly');
+  }
+  const [attData, empData] = await Promise.all([
+    api('/api/tenant/attendance'),
+    api('/api/tenant/employees'),
+  ]);
+  const emps = empData.employees || [];
+  cachedEmployees = emps;
+
+  // Populate employee dropdown preserving current choice
+  const sel = $('arEmp');
+  const prevEmp = sel.value;
+  sel.innerHTML = `<option value="">All Employees (Total)</option>` +
+    emps.map((e) => `<option value="${esc(e.employeeId)}">${esc(e.employeeId)} — ${esc(e.name)}</option>`).join('');
+  sel.value = prevEmp;
+
+  const fromDate = $('arFrom').value || '';
+  const toDate = $('arTo').value || '';
+  const empFilter = $('arEmp').value || '';
+  const statusFilter = $('arStatus').value || '';
+
+  const filtered = (attData.attendance || []).filter((a) => {
+    const d = String(a.date || '').slice(0, 10);
+    if (fromDate && d < fromDate) return false;
+    if (toDate && d > toDate) return false;
+    if (empFilter && String(a.employee_id).toUpperCase() !== empFilter.toUpperCase()) return false;
+    if (statusFilter === 'Late') {
+      if (!(Number(a.late_minutes || 0) > 0 || a.late_approval === 'Pending')) return false;
+    } else if (statusFilter && String(a.status) !== statusFilter) {
+      return false;
+    }
+    return true;
+  });
+
+  // Sort oldest to newest (Ontime register style)
+  filtered.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.employee_id).localeCompare(String(b.employee_id)));
+  cachedAttReportRows = filtered;
+
+  const present = filtered.filter((a) => a.status === 'Present' || a.status === 'Half CL').length;
+  const absent = filtered.filter((a) => a.status === 'Absent').length;
+  const lateCount = filtered.filter((a) => Number(a.late_minutes || 0) > 0 || a.late_approval === 'Pending').length;
+  const halfCl = filtered.filter((a) => a.status === 'Half CL' || Number(a.half_cl || 0) > 0).length;
+  const totalLateMin = filtered.reduce((s, a) => s + Number(a.late_minutes || 0), 0);
+  const totalOtMin = filtered.reduce((s, a) => s + Number(a.overtime_minutes || 0), 0);
+
+  $('arStats').innerHTML = [
+    ['Total Logs', filtered.length],
+    ['Present', present],
+    ['Absent', absent],
+    ['Late Arrivals', lateCount],
+    ['Half CL', halfCl],
+    ['Total Late Min', totalLateMin],
+    ['Total OT Min', totalOtMin],
+  ]
+    .map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`)
+    .join('');
+
+  $('arBody').innerHTML = filtered.length
+    ? filtered
+        .map(
+          (a, idx) => `<tr>
+            <td>${idx + 1}</td>
+            <td><strong>${esc(fmtDateIN(a.date))}</strong></td>
+            <td><code>${esc(a.employee_id)}</code></td>
+            <td><strong>${esc(a.employee_name || '')}</strong><br/><span class="muted">${esc(a.department || '')}</span></td>
+            <td>${esc(a.in_time ? fmtTimeIST(a.in_time, true) : '—')}</td>
+            <td>${esc(a.out_time ? fmtTimeIST(a.out_time, true) : '—')}</td>
+            <td>${Number(a.late_minutes || 0) > 0 ? `<span class="badge b-warn">${a.late_minutes}m</span>` : '0'}</td>
+            <td>${Number(a.overtime_minutes || 0) > 0 ? `<span class="badge b-pri">${a.overtime_minutes}m</span>` : '0'}</td>
+            <td><span class="badge ${a.status === 'Present' ? 'b-ok' : a.status === 'Absent' ? 'b-bad' : 'b-warn'}">${esc(a.status)}</span></td>
+            <td>${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}</td>
+            <td class="muted">${esc(a.remarks || '')}</td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="11" class="muted" style="text-align:center">No attendance records found for selected filters.</td></tr>`;
+
+  // Employee-wise summary
+  const map = new Map();
+  filtered.forEach((a) => {
+    const id = String(a.employee_id);
+    if (!map.has(id)) {
+      map.set(id, {
+        employeeId: id,
+        name: a.employee_name || id,
+        mobile: a.employee_mobile || '',
+        present: 0,
+        absent: 0,
+        lateCount: 0,
+        lateMin: 0,
+        otMin: 0,
+        halfCl: 0,
+        total: 0,
+      });
+    }
+    const s = map.get(id);
+    s.total += 1;
+    if (a.status === 'Present' || a.status === 'Half CL') s.present += 1;
+    if (a.status === 'Absent') s.absent += 1;
+    if (a.status === 'Half CL' || Number(a.half_cl || 0) > 0) s.halfCl += 1;
+    if (Number(a.late_minutes || 0) > 0 || a.late_approval === 'Pending') s.lateCount += 1;
+    s.lateMin += Number(a.late_minutes || 0);
+    s.otMin += Number(a.overtime_minutes || 0);
+  });
+  const sumRows = Array.from(map.values()).sort((a, b) => a.employeeId.localeCompare(b.employeeId));
+  cachedAttReportSummary = sumRows;
+  $('arSumBody').innerHTML = sumRows.length
+    ? sumRows
+        .map(
+          (s) => `<tr>
+            <td><code>${esc(s.employeeId)}</code></td>
+            <td><strong>${esc(s.name)}</strong></td>
+            <td>${s.present}</td>
+            <td>${s.absent}</td>
+            <td>${s.lateCount}</td>
+            <td>${s.lateMin}</td>
+            <td>${s.otMin}</td>
+            <td>${s.halfCl}</td>
+            <td><strong>${s.total}</strong></td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="9" class="muted" style="text-align:center">No summary data.</td></tr>`;
+}
+
+if ($('arCsvBtn')) {
+  $('arCsvBtn').onclick = () => {
+    const rows = [
+      ['#', 'Date (DD/MM/YYYY)', 'Employee ID', 'Name', 'Department', 'In Time (IST)', 'Out Time (IST)', 'Late (Min)', 'Overtime (Min)', 'Status', 'Zone', 'Remarks'],
+      ...cachedAttReportRows.map((a, i) => [
+        i + 1, fmtDateIN(a.date), a.employee_id, a.employee_name || '', a.department || '',
+        a.in_time ? fmtTimeIST(a.in_time, true) : '', a.out_time ? fmtTimeIST(a.out_time, true) : '',
+        Number(a.late_minutes || 0), Number(a.overtime_minutes || 0), a.status, a.in_zone_name || '', a.remarks || '',
+      ]),
+    ];
+    downloadCsv(`${tenant?.tenantCode || 'ORG'}-attendance-report.csv`, rows);
+  };
+}
+
+if ($('arWaBtn')) {
+  $('arWaBtn').onclick = () => {
+    const empId = $('arEmp').value;
+    const period = `${fmtDateIN($('arFrom').value)} to ${fmtDateIN($('arTo').value)}`;
+    if (empId) {
+      const s = cachedAttReportSummary.find((x) => x.employeeId === empId);
+      const emp = cachedEmployees.find((x) => x.employeeId === empId);
+      if (!s) return alert('No records for selected employee.');
+      const msg = `📋 *Attendance Report — ${tenant?.orgName || ''}*\nPeriod: *${period}*\n\n👤 *${s.name}* (${s.employeeId})\n✅ Present: *${s.present}*\n❌ Absent: *${s.absent}*\n⏰ Late Count: *${s.lateCount}* (${s.lateMin} min)\n🕒 Overtime: *${s.otMin} min*\n🌓 Half CL: *${s.halfCl}*\nTotal Logs: *${s.total}*\n\nGenerated: ${fmtDateTimeIN(new Date().toISOString())}\n_Powered by SoumyaInfotech | 9776016457 | www.stardot.co.in_`;
+      openWhatsApp(emp?.mobile || s.mobile || '', msg);
+    } else {
+      const lines = cachedAttReportSummary.slice(0, 20).map((s) => `• ${s.employeeId} ${s.name}: P=${s.present}, A=${s.absent}, Late=${s.lateCount}(${s.lateMin}m)`).join('\n');
+      const msg = `📋 *Total Attendance Report — ${tenant?.orgName || ''}*\nPeriod: *${period}*\n\n${lines || 'No records'}\n\nGenerated: ${fmtDateTimeIN(new Date().toISOString())}\n_Powered by SoumyaInfotech | 9776016457 | www.stardot.co.in_`;
+      openWhatsApp('', msg);
+    }
+  };
+}
+
+if ($('arPrintBtn')) {
+  $('arPrintBtn').onclick = () => {
+    const period = `${fmtDateIN($('arFrom').value)} to ${fmtDateIN($('arTo').value)}`;
+    const printedAt = fmtDateTimeIN(new Date().toISOString());
+    const empLabel = $('arEmp').value || 'All Employees';
+    const statusLabel = $('arStatus').value || 'All Status';
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (!win) return alert('Please allow popups to print report.');
+    const tableRows = cachedAttReportRows
+      .map(
+        (a, i) => `<tr>
+          <td>${i + 1}</td>
+          <td>${esc(fmtDateIN(a.date))}</td>
+          <td>${esc(a.employee_id)}</td>
+          <td>${esc(a.employee_name || '')}</td>
+          <td>${esc(a.in_time ? fmtTimeIST(a.in_time, true) : '—')}</td>
+          <td>${esc(a.out_time ? fmtTimeIST(a.out_time, true) : '—')}</td>
+          <td>${Number(a.late_minutes || 0)}</td>
+          <td>${Number(a.overtime_minutes || 0)}</td>
+          <td>${esc(a.status)}</td>
+          <td>${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}</td>
+        </tr>`
+      )
+      .join('');
+    const sumHtml = cachedAttReportSummary
+      .map(
+        (s) => `<tr>
+          <td>${esc(s.employeeId)}</td>
+          <td>${esc(s.name)}</td>
+          <td>${s.present}</td>
+          <td>${s.absent}</td>
+          <td>${s.lateCount}</td>
+          <td>${s.lateMin}</td>
+          <td>${s.otMin}</td>
+          <td>${s.halfCl}</td>
+          <td>${s.total}</td>
+        </tr>`
+      )
+      .join('');
+    win.document.write(`<!doctype html><html><head><title>Attendance Report - ${esc(tenant?.orgName || '')}</title>
+    <style>
+      body{font-family:system-ui,Segoe UI,sans-serif;padding:22px;color:#0f172a;font-size:12px}
+      h1{margin:0 0 2px;font-size:20px}
+      .meta{color:#475569;margin-bottom:12px;font-size:11px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:2px solid #0f172a;padding-bottom:8px}
+      table{width:100%;border-collapse:collapse;margin:10px 0 18px}
+      th,td{border:1px solid #94a3b8;padding:6px 8px;text-align:left}
+      th{background:#e2e8f0;font-size:11px;text-transform:uppercase}
+      h3{margin:14px 0 6px;font-size:13px}
+      .footer{margin-top:26px;padding-top:8px;border-top:1px solid #94a3b8;text-align:center;font-size:10px;color:#475569}
+      @media print{.no-print{display:none}}
+    </style></head><body>
+    <h1>${esc(tenant?.orgName || 'Organization')} — Attendance Report</h1>
+    <div class="meta">
+      <span><strong>Period:</strong> ${esc(period)} | <strong>Employee:</strong> ${esc(empLabel)} | <strong>Status:</strong> ${esc(statusLabel)}</span>
+      <span><strong>Printed On:</strong> ${esc(printedAt)}</span>
+    </div>
+    <h3>Detailed Attendance Register</h3>
+    <table>
+      <thead><tr><th>#</th><th>Date</th><th>Emp ID</th><th>Name</th><th>In (IST)</th><th>Out (IST)</th><th>Late(m)</th><th>OT(m)</th><th>Status</th><th>Zone</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="10" style="text-align:center">No records</td></tr>'}</tbody>
+    </table>
+    <h3>Employee-Wise Summary</h3>
+    <table>
+      <thead><tr><th>Emp ID</th><th>Name</th><th>Present</th><th>Absent</th><th>Late</th><th>Late(m)</th><th>OT(m)</th><th>Half CL</th><th>Total</th></tr></thead>
+      <tbody>${sumHtml || '<tr><td colspan="9" style="text-align:center">No summary</td></tr>'}</tbody>
+    </table>
+    <div class="no-print" style="text-align:right;margin-top:12px"><button onclick="window.print()" style="padding:8px 18px;font-size:13px;cursor:pointer">🖨️ Print</button></div>
+    <div class="footer">Powered by SoumyaInfotech | Contact for Support: 9776016457 | Web: www.stardot.co.in</div>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+  };
+}
 
 async function loadLeaves() {
   await loadLeaveReport($('lrMonth').value);

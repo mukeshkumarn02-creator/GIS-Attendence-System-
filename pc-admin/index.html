@@ -81,7 +81,8 @@
       <button class="nav-btn" data-view="employees">👥 Employees</button>
       <button class="nav-btn" data-view="zones">📍 GPS Geofence Zones</button>
       <button class="nav-btn" data-view="attendance">🕒 Attendance Logs</button>
-      <button class="nav-btn" data-view="leaves">📝 Leaves &amp; Report</button>
+      <button class="nav-btn" data-view="att-report">📋 Attendance Report</button>
+      <button class="nav-btn" data-view="leaves">📝 CL &amp; Leave Report</button>
       <button class="nav-btn" data-view="settings">⚙️ Settings &amp; Export</button>
       <button class="nav-btn" data-view="plan">💳 Plan &amp; Features</button>
       <div style="margin-top:auto;padding-top:14px;border-top:1px solid #1e293b">
@@ -96,7 +97,8 @@
         <button class="nav-btn" data-view="employees">👥 Employees</button>
         <button class="nav-btn" data-view="zones">📍 GPS Zones</button>
         <button class="nav-btn" data-view="attendance">🕒 Attendance</button>
-        <button class="nav-btn" data-view="leaves">📝 Leaves &amp; Report</button>
+        <button class="nav-btn" data-view="att-report">📋 Att. Report</button>
+        <button class="nav-btn" data-view="leaves">📝 CL Report</button>
         <button class="nav-btn" data-view="settings">⚙️ Settings</button>
         <button class="nav-btn" data-view="plan">💳 Plan</button>
       </nav>
@@ -223,10 +225,105 @@
         </div>
       </section>
 
+      <section id="view-att-report" class="hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+            <h3 style="margin:0">📋 Attendance Report (Daily / Weekly / Monthly / Date Range)</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="arPrintBtn" class="btn-pri btn-sm" type="button">🖨️ Print Report</button>
+              <button id="arCsvBtn" class="btn-ok btn-sm" type="button">📊 Export CSV</button>
+              <button id="arWaBtn" class="btn-ok btn-sm" style="background:#16a34a" type="button">💬 WhatsApp</button>
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:12px">
+            <div>
+              <label>Report Mode</label>
+              <select id="arMode">
+                <option value="daily">Daily (Today / Selected Date)</option>
+                <option value="weekly">Weekly (Last 7 Days)</option>
+                <option value="monthly" selected>Monthly</option>
+                <option value="range">Custom Date Range</option>
+              </select>
+            </div>
+            <div>
+              <label>Employee</label>
+              <select id="arEmp">
+                <option value="">All Employees (Total)</option>
+              </select>
+            </div>
+            <div>
+              <label>Status Filter</label>
+              <select id="arStatus">
+                <option value="">All Status</option>
+                <option value="Present">Present</option>
+                <option value="Absent">Absent</option>
+                <option value="Late">Late Arrivals Only</option>
+                <option value="Half CL">Half CL</option>
+                <option value="CL">CL</option>
+                <option value="OD">OD</option>
+                <option value="Pending approval">Pending Approval</option>
+              </select>
+            </div>
+            <div>
+              <label>From Date</label>
+              <input id="arFrom" type="date" />
+            </div>
+            <div>
+              <label>To Date</label>
+              <input id="arTo" type="date" />
+            </div>
+            <div style="display:flex;align-items:end;gap:8px">
+              <button id="arApplyBtn" class="btn-pri" type="button" style="width:100%">Generate Report</button>
+            </div>
+          </div>
+          <div id="arStats" class="stats" style="margin-bottom:12px"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Date (DD/MM/YYYY)</th>
+                  <th>Emp ID</th>
+                  <th>Name / Dept</th>
+                  <th>In Time (IST)</th>
+                  <th>Out Time (IST)</th>
+                  <th>Late (Min)</th>
+                  <th>OT (Min)</th>
+                  <th>Status</th>
+                  <th>Location / Zone</th>
+                  <th>Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="arBody"></tbody>
+            </table>
+          </div>
+          <h4 style="margin:18px 0 8px;font-size:14px">👥 Employee-Wise Summary (Filtered Period)</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Emp ID</th>
+                  <th>Employee Name</th>
+                  <th>Present</th>
+                  <th>Absent</th>
+                  <th>Late Count</th>
+                  <th>Late Min</th>
+                  <th>OT Min</th>
+                  <th>Half CL</th>
+                  <th>Total Logs</th>
+                </tr>
+              </thead>
+              <tbody id="arSumBody"></tbody>
+            </table>
+          </div>
+          <div class="muted" style="margin-top:12px;text-align:center;font-size:11px">Powered by SoumyaInfotech | Contact for Support: 9776016457 | Web: www.stardot.co.in</div>
+        </div>
+      </section>
+
       <section id="view-leaves" class="hidden">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
-            <h3 style="margin:0">📊 Employee Leave Report (CL Balance &amp; Attendance Summary)</h3>
+            <h3 style="margin:0">📝 CL &amp; Leave Balance Report</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <input id="lrMonth" type="month" style="width:auto" />
               <button id="lrFilterBtn" class="btn-ghost btn-sm" type="button">Filter Month</button>
@@ -313,6 +410,7 @@
           <p class="muted" style="margin-top:14px">Want to unlock all features (Selfie Verification, Leave Management, CSV Export, Multi-Admin, DB Backup, Unlimited Staff &amp; GPS Zones)? Contact the Developer Admin to upgrade to <strong>Pro</strong> or <strong>Enterprise</strong>.</p>
         </div>
       </section>
+      <footer class="app-footer">Powered by <strong>SoumyaInfotech</strong> · Contact for Support: <strong>9776016457</strong> · Web: <a href="https://www.stardot.co.in" target="_blank">www.stardot.co.in</a></footer>
     </main>
   </div>
 
