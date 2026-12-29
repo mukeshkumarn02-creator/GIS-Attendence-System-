@@ -130,8 +130,60 @@ async function enterDash() {
     const me = await api('/api/employee/me');
     $('loginCard').classList.add('hidden');
     $('dashView').classList.remove('hidden');
+function compressPhotoUnder50KB(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        for (const q of [0.75, 0.6, 0.45, 0.35, 0.25]) {
+          const out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= 45000) return resolve(out);
+        }
+        resolve(canvas.toDataURL('image/jpeg', 0.2));
+      };
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Could not read photo file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+if ($('empPhotoInput')) {
+  $('empPhotoInput').onchange = async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    try {
+      showMsg($('photoMsg'), 'Compressing photo (< 50KB) & uploading...');
+      const compressed = await compressPhotoUnder50KB(file);
+      await api('/api/employee/profile/photo', {
+        method: 'PUT',
+        body: JSON.stringify({ photo: compressed }),
+      });
+      if ($('empAvatarTop')) $('empAvatarTop').src = compressed;
+      const kb = Math.round((compressed.length * 0.75) / 1024);
+      showMsg($('photoMsg'), `✅ Profile photo updated! (${kb} KB)`);
+    } catch (e) {
+      showMsg($('photoMsg'), e.message, true);
+    }
+  };
+}
+
     $('userName').textContent = me.employee.name;
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
+    if ($('empAvatarTop')) $('empAvatarTop').src = me.employee.photo || './icon-192.png';
     state.zones = me.zones || [];
     const feats = (me.tenant && me.tenant.features) || {};
     const allowIn = feats.employeeCheckIn !== false;

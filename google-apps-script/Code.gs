@@ -628,9 +628,22 @@ function computeTenantState(t) {
   };
 }
 
-function sanitizeEmployee(e) {
+function readPhotoMap(tenantSS) {
+  var rows = readTable(tenantSS, 'Settings');
+  var out = {};
+  rows.forEach(function (r) {
+    var k = String(r.key || '');
+    if (k.indexOf('photo_') === 0) {
+      out[k.slice(6).toUpperCase()] = String(r.value || '');
+    }
+  });
+  return out;
+}
+
+function sanitizeEmployee(e, photoMap) {
   var annual = Number(e.annual_cl || 0);
   var used = Number(e.used_cl || 0);
+  var eid = String(e.employee_id).toUpperCase();
   return {
     employeeId: String(e.employee_id),
     name: String(e.name),
@@ -649,6 +662,7 @@ function sanitizeEmployee(e) {
     shiftEnd: formatTimeIST(e.shift_end || '16:00'),
     relaxationMinutes: Number(e.relaxation_minutes || 10),
     adminEnabled: e.admin_enabled === true || Number(e.admin_enabled) === 1 || String(e.admin_enabled) === 'true',
+    photo: (photoMap && photoMap[eid]) || '',
     createdAt: String(e.created_at || ''),
     updatedAt: String(e.updated_at || '')
   };
@@ -1027,7 +1041,19 @@ function routeRequest(method, pathname, query, body, token) {
     }
 
     if (pathname === '/api/tenant/employees' && method === 'GET') {
-      return { ok: true, employees: readTable(tenantSS, 'Employees').reverse().map(sanitizeEmployee) };
+      var pMap = readPhotoMap(tenantSS);
+      return { ok: true, employees: readTable(tenantSS, 'Employees').reverse().map(function (e) { return sanitizeEmployee(e, pMap); }) };
+    }
+
+    var mEmpPhoto = pathname.match(/^\/api\/tenant\/employees\/([^/]+)\/photo$/);
+    if (mEmpPhoto && method === 'PUT') {
+      var pTarget = decodeURIComponent(mEmpPhoto[1]).toUpperCase();
+      var photoStr = String(body.photo || '');
+      if (photoStr.length > 48000) return fail(400, 'Photo must be under 50KB after compression.');
+      var obj = {};
+      obj['photo_' + pTarget] = photoStr;
+      writeSettings(tenantSS, obj);
+      return { ok: true, employeeId: pTarget, photo: photoStr };
     }
 
     if (pathname === '/api/tenant/employees' && method === 'POST') {
@@ -1336,15 +1362,25 @@ function routeRequest(method, pathname, query, body, token) {
       var tdRec = readTable(eSS, 'Attendance').find(function (a) {
         return String(a.employee_id) === String(empRow.employee_id) && String(a.date).slice(0, 10) === td;
       });
+      var empPhotoMap = readPhotoMap(eSS);
       return {
         ok: true,
-        employee: sanitizeEmployee(empRow),
+        employee: sanitizeEmployee(empRow, empPhotoMap),
         tenant: eState,
         zones: eZones,
         settings: eSettings,
         today: td,
         todayRecord: tdRec || null
       };
+    }
+
+    if (pathname === '/api/employee/profile/photo' && method === 'PUT') {
+      var ePhoto = String(body.photo || '');
+      if (ePhoto.length > 48000) return fail(400, 'Photo must be under 50KB after compression.');
+      var pObj = {};
+      pObj['photo_' + String(empRow.employee_id).toUpperCase()] = ePhoto;
+      writeSettings(eSS, pObj);
+      return { ok: true, photo: ePhoto };
     }
 
     if (pathname === '/api/employee/attendance/check-in' && method === 'POST') {

@@ -50,14 +50,26 @@
 
     <div id="dashView" class="hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <div>
-          <strong id="orgTitle">Admin Monitor</strong>
-          <div class="muted" id="adminMeta">—</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img id="admAvatarTop" alt="Photo" style="width:42px;height:42px;border-radius:999px;object-fit:cover;border:2px solid #0284c7;background:#e2e8f0" />
+          <div>
+            <strong id="orgTitle">Admin Monitor</strong>
+            <div class="muted" id="adminMeta">—</div>
+          </div>
         </div>
         <div style="display:flex;gap:6px">
           <button id="refreshBtn" class="btn-ghost">Refresh</button>
           <button id="logoutBtn" class="btn-bad">Logout</button>
         </div>
+      </div>
+
+      <div class="card" style="padding:12px 14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <strong style="font-size:13px">👤 My Profile Photo (Auto &lt; 50KB)</strong>
+          <label for="admPhotoInput" class="btn-ok" style="margin:0;width:auto;padding:7px 12px;font-size:12px;border-radius:8px;cursor:pointer;color:#fff">📷 Update Photo</label>
+          <input id="admPhotoInput" type="file" accept="image/*" class="hidden" />
+        </div>
+        <div id="admPhotoMsg"></div>
       </div>
 
       <div class="stats" id="statsRow"></div>

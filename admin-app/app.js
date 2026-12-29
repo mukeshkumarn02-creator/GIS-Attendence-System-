@@ -48,6 +48,9 @@ $('loginBtn').onclick = async () => {
     });
     token = data.token;
     localStorage.setItem('gisAdminAppToken', token);
+    currentAdminEmpId = data.employee?.employeeId || $('empId').value.trim().toUpperCase();
+    localStorage.setItem('gisAdminEmpId', currentAdminEmpId);
+    if ($('admAvatarTop')) $('admAvatarTop').src = data.employee?.photo || './icon-192.png';
     loadAll();
   } catch (e) {
     $('loginMsg').innerHTML = `<div class="msg">${esc(e.message)}</div>`;
@@ -64,6 +67,58 @@ $('refreshBtn').onclick = loadAll;
 
 let cachedAdminAtt = [];
 let cachedOrgName = '';
+let currentAdminEmpId = localStorage.getItem('gisAdminEmpId') || '';
+
+function compressPhotoUnder50KB(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        for (const q of [0.75, 0.6, 0.45, 0.35, 0.25]) {
+          const out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= 45000) return resolve(out);
+        }
+        resolve(canvas.toDataURL('image/jpeg', 0.2));
+      };
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Could not read photo file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+if ($('admPhotoInput')) {
+  $('admPhotoInput').onchange = async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file || !currentAdminEmpId) return;
+    try {
+      $('admPhotoMsg').innerHTML = `<div class="muted" style="margin-top:6px">Compressing (&lt; 50KB) &amp; uploading...</div>`;
+      const compressed = await compressPhotoUnder50KB(file);
+      await api(`/api/tenant/employees/${encodeURIComponent(currentAdminEmpId)}/photo`, {
+        method: 'PUT',
+        body: JSON.stringify({ photo: compressed }),
+      });
+      if ($('admAvatarTop')) $('admAvatarTop').src = compressed;
+      const kb = Math.round((compressed.length * 0.75) / 1024);
+      $('admPhotoMsg').innerHTML = `<div class="muted" style="color:#16a34a;margin-top:6px">✅ Profile photo updated! (${kb} KB)</div>`;
+    } catch (e) {
+      $('admPhotoMsg').innerHTML = `<div class="muted" style="color:#dc2626;margin-top:6px">${esc(e.message)}</div>`;
+    }
+  };
+}
 
 function sendEmpReportWa(empId, empName, empMobile, dateStr, inTime, outTime, status, lateMin) {
   const digits = String(empMobile || '').replace(/\D/g, '');

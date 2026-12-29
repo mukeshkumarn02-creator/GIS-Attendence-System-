@@ -58,11 +58,23 @@
 
     <div id="dashView" class="hidden">
       <div class="top">
-        <div>
-          <h3 id="userName">Employee</h3>
-          <div class="muted" id="userMeta">—</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img id="empAvatarTop" alt="Photo" style="width:44px;height:44px;border-radius:999px;object-fit:cover;border:2px solid #2563eb;background:#e2e8f0" />
+          <div>
+            <h3 id="userName">Employee</h3>
+            <div class="muted" id="userMeta">—</div>
+          </div>
         </div>
         <button id="logoutBtn" class="btn-ghost" style="width:auto;padding:8px 12px;font-size:12px">Logout</button>
+      </div>
+
+      <div class="card" style="padding:12px 14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <strong style="font-size:13px">👤 My Profile Photo (Auto &lt; 50KB)</strong>
+          <label for="empPhotoInput" class="btn-pri" style="margin:0;width:auto;padding:7px 12px;font-size:12px;border-radius:8px;cursor:pointer;color:#fff">📷 Update Photo</label>
+          <input id="empPhotoInput" type="file" accept="image/*" class="hidden" />
+        </div>
+        <div id="photoMsg"></div>
       </div>
 
       <div id="trialBanner" class="card hidden" style="background:#fef3c7;border-color:#fcd34d;padding:10px 14px;font-size:12px;color:#92400e"></div>

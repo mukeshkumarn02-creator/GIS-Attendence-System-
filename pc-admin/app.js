@@ -615,7 +615,12 @@ async function loadEmployees() {
           const isActive = String(e.status).toLowerCase() === 'active';
           return `<tr>
             <td><code>${esc(e.employeeId)}</code></td>
-            <td><strong>${esc(e.name)}</strong><br/><span class="muted">${esc(e.mobile)}</span></td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px">
+                <img src="${esc(e.photo || './icon-192.png')}" alt="Photo" style="width:36px;height:36px;border-radius:999px;object-fit:cover;border:1px solid var(--line);flex-shrink:0;background:#e2e8f0" />
+                <div><strong>${esc(e.name)}</strong><br/><span class="muted">${esc(e.mobile)}</span></div>
+              </div>
+            </td>
             <td>${esc(e.role)}<br/><span class="muted">${esc(e.department)}</span></td>
             <td>${esc(fmtTimeIST(e.shiftStart))} - ${esc(fmtTimeIST(e.shiftEnd))} IST</td>
             <td>
