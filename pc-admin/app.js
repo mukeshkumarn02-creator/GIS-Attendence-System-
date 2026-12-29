@@ -367,18 +367,7 @@ function renderBanners() {
         </div>` : ''}
       </div>`;
 
-      // Browser push notification (once per sentAt timestamp)
-      const noticeKey = `gisLastNotice:${parsed.sentAt || tenant.noticeTitle}`;
-      if (localStorage.getItem('gisLastNoticeKey') !== noticeKey) {
-        localStorage.setItem('gisLastNoticeKey', noticeKey);
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification(tenant.noticeTitle || 'GIS Attendance Notice', {
-            body: `${parsed.message || ''}${amt > 0 ? ` (Amount: ₹${amt})` : ''}`,
-          });
-        } else if ('Notification' in window && Notification.permission === 'default') {
-          Notification.requestPermission().catch(() => {});
-        }
-      }
+      // Mandatory in-app notification banner & unclosable popup (no browser Allow/Block prompt!)
 
       // Unclosable Full-Screen Payment Lock Popup (until UTR verified + Developer Unlock Code entered)
       const unlockedKey = `gisUnlocked:${parsed.sentAt || parsed.unlockCode || ''}`;
