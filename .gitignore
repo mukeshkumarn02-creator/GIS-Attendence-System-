@@ -14,6 +14,10 @@ data/
 .env.local
 .env.*.local
 
+# Private Developer Admin (keep ONLY local in OneDrive, never push to GitHub!)
+developer-admin/
+apps/developer-admin/
+
 # Build outputs
 dist/
 build/
