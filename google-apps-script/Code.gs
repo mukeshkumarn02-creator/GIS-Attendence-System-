@@ -32,7 +32,7 @@
 var MASTER_SHEET_KEY = 'GIS_MASTER_SHEET_ID';
 var DRIVE_FOLDER_ID = ''; // Optional: Drive folder ID for created sheets
 var DEFAULT_TRIAL_DAYS = 7;
-var DEFAULT_DEV_EMAIL = 'developer@gisattendance.local';
+var DEFAULT_DEV_EMAIL = 'mukeshkumarn02@gmail.com';
 var DEFAULT_DEV_PASSWORD = 'ChangeMe@2026';
 
 var MASTER_TABS = {
@@ -1491,6 +1491,21 @@ function routeRequest(method, pathname, query, body, token) {
 
     if (pathname === '/api/dev/audit' && method === 'GET') {
       return { ok: true, logs: readTable(masterSS, 'Audit').reverse().slice(0, 200) };
+    }
+
+    if (pathname === '/api/dev/change-password' && method === 'POST') {
+      var curPwd = String(body.currentPassword || '');
+      var newPwd = String(body.newPassword || '');
+      if (newPwd.length < 6) return fail(400, 'New password must be at least 6 characters.');
+      var devRows = readTable(masterSS, 'Developer_Admins');
+      var meDev = devRows.find(function (x) { return String(x.email).toLowerCase() === String(auth.email).toLowerCase(); });
+      if (!meDev || !verifySecret(curPwd, meDev.password_hash)) {
+        return fail(401, 'Current password is incorrect.');
+      }
+      meDev.password_hash = hashSecret(newPwd);
+      updateRowObj(masterSS, 'Developer_Admins', MASTER_TABS.Developer_Admins, meDev._rowIndex, meDev);
+      logAudit(masterSS, auth.email, 'DEV_PASSWORD_CHANGED', auth.email, 'Developer password updated');
+      return { ok: true, message: 'Password updated successfully.' };
     }
 
     var mDevUp = pathname.match(/^\/api\/dev\/tenants\/([^/]+)\/upgrade$/);

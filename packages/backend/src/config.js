@@ -34,7 +34,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const TOKEN_SECRET = process.env.TOKEN_SECRET || 'si-gis-attendance-dev-secret-change-in-production';
 const DEFAULT_TRIAL_DAYS = Math.max(1, Number(process.env.DEFAULT_TRIAL_DAYS || 7));
 
-const DEV_ADMIN_EMAIL = (process.env.DEV_ADMIN_EMAIL || 'developer@gisattendance.local').toLowerCase();
+const DEV_ADMIN_EMAIL = (process.env.DEV_ADMIN_EMAIL || 'mukeshkumarn02@gmail.com').toLowerCase();
 const DEV_ADMIN_PASSWORD = process.env.DEV_ADMIN_PASSWORD || 'ChangeMe@2026';
 
 // Google Sheets auto-database configuration
