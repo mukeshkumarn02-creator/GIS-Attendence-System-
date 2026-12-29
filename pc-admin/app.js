@@ -206,6 +206,40 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
   };
 });
 
+function hasFeature(key) {
+  const f = (tenant && tenant.features) || {};
+  return f[key] !== false;
+}
+
+function applyFeatureFlags() {
+  if (!tenant) return;
+  const menuMap = {
+    employees: 'menuEmployees',
+    zones: 'menuZones',
+    attendance: 'menuAttendance',
+    'att-report': 'menuAttReport',
+    leaves: 'menuLeaves',
+    settings: 'menuSettings',
+    plan: 'menuPlan',
+  };
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    const view = btn.dataset.view;
+    if (menuMap[view]) {
+      btn.classList.toggle('hidden', !hasFeature(menuMap[view]));
+    }
+  });
+  const toggleId = (id, flag) => {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', !hasFeature(flag));
+  };
+  toggleId('arPrintBtn', 'printReport');
+  toggleId('arCsvBtn', 'excelExport');
+  toggleId('arWaBtn', 'whatsappAlerts');
+  toggleId('lrExportCsvBtn', 'excelExport');
+  toggleId('exportCsvBtn', 'excelExport');
+  toggleId('downloadDbBtn', 'apiBackup');
+}
+
 function renderBanners() {
   if (!tenant) return;
   $('sideOrgName').textContent = tenant.orgName;
@@ -214,6 +248,7 @@ function renderBanners() {
   $('infoDb').textContent = tenant.dbFilename;
   $('infoAct').textContent = tenant.activationCode;
   renderGoogleSheetBox();
+  applyFeatureFlags();
 
   const nb = $('noticeBanner');
   if (tenant.noticeMessage) {
@@ -383,14 +418,14 @@ async function loadEmployees() {
             <td>${e.deviceBound ? `<span class="badge b-ok">Bound</span>` : `<span class="badge b-warn">Unbound</span>`}</td>
             <td>${e.usedCL} / ${e.annualCL}</td>
             <td style="display:flex;gap:4px;flex-wrap:wrap">
-              <button class="btn-pri btn-sm" onclick="editEmployee('${esc(e.employeeId)}')">Edit / CL</button>
-              <button class="btn-ok btn-sm" onclick="showEmpQr('${esc(e.employeeId)}','${esc(e.name)}','${esc(e.mobile || '')}')">📱 QR</button>
+              ${hasFeature('employeeEdit') ? `<button class="btn-pri btn-sm" onclick="editEmployee('${esc(e.employeeId)}')">Edit / CL</button>` : ''}
+              ${hasFeature('qrCode') ? `<button class="btn-ok btn-sm" onclick="showEmpQr('${esc(e.employeeId)}','${esc(e.name)}','${esc(e.mobile || '')}')">📱 QR</button>` : ''}
               <button class="btn-ok btn-sm" onclick="copyEmpLogin('${esc(e.employeeId)}','${esc(e.name)}')">Copy Login</button>
               <button class="btn-ghost btn-sm" onclick="toggleEmpLogin('${esc(e.employeeId)}', ${isActive ? 'false' : 'true'})">${isActive ? 'Block Login' : 'Allow Login'}</button>
               <button class="btn-ghost btn-sm" onclick="changeEmpPin('${esc(e.employeeId)}')">Set PIN</button>
-              <button class="btn-ghost btn-sm" onclick="toggleEmpAdmin('${esc(e.employeeId)}', ${e.adminEnabled ? 'false' : 'true'})">${e.adminEnabled ? 'Revoke Admin' : 'Give Admin'}</button>
+              ${hasFeature('multiAdmin') ? `<button class="btn-ghost btn-sm" onclick="toggleEmpAdmin('${esc(e.employeeId)}', ${e.adminEnabled ? 'false' : 'true'})">${e.adminEnabled ? 'Revoke Admin' : 'Give Admin'}</button>` : ''}
               <button class="btn-ghost btn-sm" onclick="resetDevice('${esc(e.employeeId)}')">Reset Device</button>
-              <button class="btn-bad btn-sm" onclick="delEmployee('${esc(e.employeeId)}')">Delete</button>
+              ${hasFeature('employeeDelete') ? `<button class="btn-bad btn-sm" onclick="delEmployee('${esc(e.employeeId)}')">Delete</button>` : ''}
             </td>
           </tr>`;
         })
@@ -647,9 +682,9 @@ async function loadAttendance(dateFilter = '') {
                 a.late_approval === 'Pending'
                   ? `<button class="btn-ok btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
                      <button class="btn-bad btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>
-                     <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬 WhatsApp</button>`
+                     ${hasFeature('whatsappAlerts') ? `<button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬 WhatsApp</button>` : ''}`
                   : `<span class="muted">${esc(a.late_approval)}</span>${
-                      Number(a.late_minutes || 0) > 0
+                      hasFeature('whatsappAlerts') && Number(a.late_minutes || 0) > 0
                         ? ` <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬</button>`
                         : ''
                     }`
@@ -731,8 +766,8 @@ async function loadLeaveReport(month = '') {
             <td>${r.lateCount}</td>
             <td>${r.absentDays}</td>
             <td style="display:flex;gap:4px;flex-wrap:wrap">
-              <button class="btn-ghost btn-sm" onclick="printEmployeeReport('${esc(r.employeeId)}')">🖨️ Print</button>
-              <button class="btn-ok btn-sm" onclick="whatsappEmployeeReport('${esc(r.employeeId)}')">💬 WhatsApp</button>
+              ${hasFeature('printReport') ? `<button class="btn-ghost btn-sm" onclick="printEmployeeReport('${esc(r.employeeId)}')">🖨️ Print</button>` : ''}
+              ${hasFeature('whatsappAlerts') ? `<button class="btn-ok btn-sm" onclick="whatsappEmployeeReport('${esc(r.employeeId)}')">💬 WhatsApp</button>` : ''}
             </td>
           </tr>`
         )
