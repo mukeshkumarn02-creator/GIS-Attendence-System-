@@ -1132,8 +1132,51 @@ if ($('arPrintBtn')) {
   };
 }
 
+function syncClInputsFromSelected() {
+  const sel = $('clEmpSelect');
+  if (!sel) return;
+  const row = cachedLeaveReportRows.find((r) => r.employeeId === sel.value);
+  if (row) {
+    $('clAnnualInput').value = row.annualCL ?? 12;
+    $('clUsedInput').value = row.usedCL ?? 0;
+  }
+}
+
+async function saveClFromPanel(annualVal, usedVal) {
+  const empId = $('clEmpSelect')?.value;
+  if (!empId) return showMsg($('clMsg'), 'Please select an employee first.', true);
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(empId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        annualCL: Math.max(0, Number(annualVal)),
+        usedCL: Math.max(0, Number(usedVal)),
+      }),
+    });
+    showMsg($('clMsg'), `✅ CL updated for ${empId}: Annual ${annualVal}, Used ${usedVal}, Remaining ${Math.max(0, Number(annualVal) - Number(usedVal))}`);
+    await loadLeaveReport($('lrMonth').value);
+    syncClInputsFromSelected();
+  } catch (e) {
+    showMsg($('clMsg'), e.message, true);
+  }
+}
+
+if ($('clEmpSelect')) $('clEmpSelect').onchange = syncClInputsFromSelected;
+if ($('clSaveBtn')) $('clSaveBtn').onclick = () => saveClFromPanel($('clAnnualInput').value, $('clUsedInput').value);
+if ($('clAddOneBtn')) $('clAddOneBtn').onclick = () => saveClFromPanel(Number($('clAnnualInput').value || 0) + 1, Number($('clUsedInput').value || 0));
+if ($('clUseHalfBtn')) $('clUseHalfBtn').onclick = () => saveClFromPanel(Number($('clAnnualInput').value || 0), Number($('clUsedInput').value || 0) + 0.5);
+if ($('clUseOneBtn')) $('clUseOneBtn').onclick = () => saveClFromPanel(Number($('clAnnualInput').value || 0), Number($('clUsedInput').value || 0) + 1);
+
 async function loadLeaves() {
   await loadLeaveReport($('lrMonth').value);
+  if ($('clEmpSelect')) {
+    const prev = $('clEmpSelect').value;
+    $('clEmpSelect').innerHTML = cachedLeaveReportRows.length
+      ? cachedLeaveReportRows.map((r) => `<option value="${esc(r.employeeId)}">${esc(r.employeeId)} — ${esc(r.name)} (Rem: ${r.remainingCL})</option>`).join('')
+      : `<option value="">No employees yet</option>`;
+    if (prev && cachedLeaveReportRows.some((r) => r.employeeId === prev)) $('clEmpSelect').value = prev;
+    syncClInputsFromSelected();
+  }
   const data = await api('/api/tenant/leaves');
   $('leaveBody').innerHTML = data.leaves.length
     ? data.leaves
