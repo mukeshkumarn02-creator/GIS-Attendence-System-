@@ -69,8 +69,36 @@ function fmtDateTimeIN(val) {
   return `${datePart}, ${timePart} IST`;
 }
 
-function showMsg(el, text, isErr = false) {
-  el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
+function showCenterPopup(text, isErr = false) {
+  let pop = $('gisCenterPopup');
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'gisCenterPopup';
+    pop.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:18px;';
+    document.body.appendChild(pop);
+  }
+  const color = isErr ? '#dc2626' : '#16a34a';
+  const bg = isErr ? '#fee2e2' : '#dcfce7';
+  const icon = isErr ? '❌' : '✅';
+  const heading = isErr ? 'Action Failed' : 'Success';
+  pop.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:24px 26px;width:min(400px,100%);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);border-top:5px solid ${color}">
+    <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:999px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:26px">${icon}</div>
+    <h3 style="margin:0 0 8px;font-size:18px;color:${color}">${heading}</h3>
+    <div style="font-size:13px;line-height:1.5;color:#334155;margin-bottom:18px;word-break:break-word">${esc(text)}</div>
+    <button id="gisCenterPopupOk" class="${isErr ? 'btn-bad' : 'btn-ok'}" type="button" style="min-width:110px">OK</button>
+  </div>`;
+  pop.style.display = 'flex';
+  const close = () => { pop.style.display = 'none'; };
+  $('gisCenterPopupOk').onclick = close;
+  pop.onclick = (e) => { if (e.target === pop) close(); };
+  $('gisCenterPopupOk').focus();
+}
+
+function showMsg(el, text, isErr = false, popup = true) {
+  if (el) el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
+  if (popup && text && !/^(Preparing|Syncing)/i.test(String(text).trim())) {
+    showCenterPopup(text, isErr);
+  }
 }
 
 async function api(path, opts = {}) {
@@ -799,7 +827,7 @@ async function loadZones() {
     if ($(id)) $(id).disabled = locked;
   });
   if (locked) {
-    showMsg($('zoneMsg'), '🔒 GPS Geofence Zone ek baar set ho chuka hai aur ab LOCKED hai. Change ya delete karne ke liye Developer Admin se contact karein.', true);
+    showMsg($('zoneMsg'), '🔒 GPS Geofence Zone ek baar set ho chuka hai aur ab LOCKED hai. Change ya delete karne ke liye Developer Admin se contact karein.', true, false);
   } else if ($('zoneMsg')) {
     $('zoneMsg').innerHTML = '';
   }
