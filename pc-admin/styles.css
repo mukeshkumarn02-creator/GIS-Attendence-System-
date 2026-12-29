@@ -47,7 +47,7 @@ aside { background:var(--side); color:#e2e8f0; padding:18px; display:flex; flex-
 .brand small { color:#94a3b8; font-size:11px; }
 .h-brand { display:flex; align-items:center; gap:8px; padding-right:10px; margin-right:4px; border-right:1px solid var(--line); }
 .h-brand-logo { width:28px; height:28px; border-radius:7px; object-fit:cover; background:#fff; border:1px solid var(--line); flex-shrink:0; }
-.h-brand-name { font-size:13px; font-weight:800; color:var(--txt); max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.h-brand-name { font-size:13px; font-weight:800; color:var(--txt); white-space:nowrap; }
 .nav-btn { text-align:left; background:transparent; color:#cbd5e1; padding:10px 12px; border-radius:10px; font-size:13px; }
 .nav-btn:hover { background:#1e293b; }
 .nav-btn.active { background:var(--pri); color:#fff; }
