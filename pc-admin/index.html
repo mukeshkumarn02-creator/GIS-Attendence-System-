@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -8,6 +9,7 @@
   <meta name="theme-color" content="#0f172a" />
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
   <div id="authView" class="auth-wrap">
     <div class="auth-shell">
@@ -15,63 +17,68 @@
         <img src="login-banner.jpg" alt="GIS Attendance System — Powered by SoumyaInfotech" />
       </div>
       <div class="auth-card">
-      <h1>📍 GIS Attendance System</h1>
-      <p>Register your organization to get your own isolated SQLite database with an automatic <strong>7-day limited trial</strong>.</p>
-      <div class="auth-tabs">
-        <button id="tabLoginBtn" class="active">Sign In</button>
-        <button id="tabRegBtn">Register New Org</button>
-      </div>
-
-      <div id="loginForm">
-        <label>Organization Email</label>
-        <input id="loginEmail" type="email" placeholder="admin@yourschool.com" />
-        <label>Password</label>
-        <input id="loginPassword" type="password" placeholder="Enter password" />
-        <button id="loginSubmit" class="btn-pri" style="width:100%;margin-top:14px">Sign In to Dashboard</button>
-      </div>
-
-      <div id="regForm" class="hidden">
-        <div class="grid-2">
-          <div><label>School / Office Name</label><input id="regOrg" placeholder="e.g. Sunrise Public School" /></div>
-          <div>
-            <label>Type</label>
-            <select id="regOrgType">
-              <option value="School">School / College</option>
-              <option value="Office">Office / Company</option>
-              <option value="Institute">Coaching / Institute</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
+        <h1>📍 GIS Attendance System</h1>
+        <p>Register your organization to get your own isolated SQLite database with an automatic <strong>7-day limited
+            trial</strong>.</p>
+        <div class="auth-tabs">
+          <button id="tabLoginBtn" class="active">Sign In</button>
+          <button id="tabRegBtn">Register New Org</button>
         </div>
-        <div class="grid-2">
-          <div><label>Owner / Principal Name</label><input id="regOwner" placeholder="Full name" /></div>
-          <div><label>Mobile Number</label><input id="regMobile" placeholder="9876543210" /></div>
-        </div>
-        <label>Email Address (for login)</label>
-        <input id="regEmail" type="email" placeholder="owner@school.com" />
-        <label>Password (min 6 characters)</label>
-        <input id="regPassword" type="password" placeholder="Create password" />
-        <label>Address</label>
-        <input id="regAddress" placeholder="City, State" />
-        <div style="margin-top:10px;padding:12px;border:1px solid #334155;border-radius:10px;background:#0f172a">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
-            <strong style="font-size:13px">📍 School / Office GPS Location &amp; Range <span class="muted">(Optional — Developer can set later)</span></strong>
-            <button id="regUseGpsBtn" class="btn-ghost btn-sm" type="button">Use My Location</button>
-          </div>
-          <div class="grid-3">
-            <div><label>Latitude</label><input id="regLat" type="number" step="any" placeholder="22.0797" /></div>
-            <div><label>Longitude</label><input id="regLng" type="number" step="any" placeholder="82.1409" /></div>
-            <div><label>Range (Meters)</label><input id="regRange" type="number" min="10" value="100" /></div>
-          </div>
-          <div id="regGpsMsg" class="muted" style="font-size:12px;margin-top:4px"></div>
-        </div>
-        <button id="regSubmit" class="btn-ok" style="width:100%;margin-top:14px">Register School / Office &amp; Open Dashboard</button>
-      </div>
 
-      <div id="authMsg"></div>
-      <div class="muted" style="margin-top:16px;text-align:center">
-        <a href="../">← Platform Hub</a> · <a href="../employee-app/">Employee App</a> · <a href="../admin-app/">Admin Monitor</a>
-      </div>
+        <div id="loginForm">
+          <label>Organization Email</label>
+          <input id="loginEmail" type="email" placeholder="admin@yourschool.com" />
+          <label>Password</label>
+          <input id="loginPassword" type="password" placeholder="Enter password" />
+          <button id="loginSubmit" class="btn-pri" style="width:100%;margin-top:14px">Sign In to Dashboard</button>
+        </div>
+
+        <div id="regForm" class="hidden">
+          <div class="grid-2">
+            <div><label>School / Office Name</label><input id="regOrg" placeholder="e.g. Sunrise Public School" /></div>
+            <div>
+              <label>Type</label>
+              <select id="regOrgType">
+                <option value="School">School / College</option>
+                <option value="Office">Office / Company</option>
+                <option value="Institute">Coaching / Institute</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div><label>Owner / Principal Name</label><input id="regOwner" placeholder="Full name" /></div>
+            <div><label>Mobile Number</label><input id="regMobile" placeholder="9876543210" /></div>
+          </div>
+          <label>Email Address (for login)</label>
+          <input id="regEmail" type="email" placeholder="owner@school.com" />
+          <label>Password (min 6 characters)</label>
+          <input id="regPassword" type="password" placeholder="Create password" />
+          <label>Address</label>
+          <input id="regAddress" placeholder="City, State" />
+          <div style="margin-top:10px;padding:12px;border:1px solid #334155;border-radius:10px;background:#0f172a">
+            <div
+              style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:13px">📍 School / Office GPS Location &amp; Range <span class="muted">(Optional —
+                  Developer can set later)</span></strong>
+              <button id="regUseGpsBtn" class="btn-ghost btn-sm" type="button">Use My Location</button>
+            </div>
+            <div class="grid-3">
+              <div><label>Latitude</label><input id="regLat" type="number" step="any" placeholder="22.0797" /></div>
+              <div><label>Longitude</label><input id="regLng" type="number" step="any" placeholder="82.1409" /></div>
+              <div><label>Range (Meters)</label><input id="regRange" type="number" min="10" value="100" /></div>
+            </div>
+            <div id="regGpsMsg" class="muted" style="font-size:12px;margin-top:4px"></div>
+          </div>
+          <button id="regSubmit" class="btn-ok" style="width:100%;margin-top:14px">Register School / Office &amp; Open
+            Dashboard</button>
+        </div>
+
+        <div id="authMsg"></div>
+        <div class="muted" style="margin-top:16px;text-align:center">
+          <a href="../">← Platform Hub</a> · <a href="../employee-app/">Employee App</a> · <a href="../admin-app/">Admin
+            Monitor</a>
+        </div>
       </div>
     </div>
   </div>
@@ -107,7 +114,8 @@
         <button class="nav-btn" data-view="leaves">📝 CL Report</button>
         <button class="nav-btn" data-view="settings">⚙️ Settings</button>
         <button class="nav-btn" data-view="plan">💳 Plan</button>
-        <button id="menuSwitchTopBtn" class="btn-ghost btn-sm" type="button" style="margin-left:auto">⇄ Sidebar Menu</button>
+        <button id="menuSwitchTopBtn" class="btn-ghost btn-sm" type="button" style="margin-left:auto">⇄ Sidebar
+          Menu</button>
         <button id="installTopBtn" class="btn-ok btn-sm" type="button">⬇️ Install App</button>
         <button id="logoutTopBtn" class="btn-bad btn-sm" type="button">Logout</button>
       </nav>
@@ -118,11 +126,18 @@
         <div id="dashStats" class="stats"></div>
         <div class="card">
           <h3>📱 Mobile App Connection Details</h3>
-          <p class="muted">Share this Organization Code with your staff so they can sign in on the Employee GPS App or Mobile Admin App.</p>
+          <p class="muted">Share this Organization Code with your staff so they can sign in on the Employee GPS App or
+            Mobile Admin App.</p>
           <div class="grid-3">
-            <div><span class="muted">Organization Code</span><div style="font-size:20px;font-weight:800" id="infoCode">—</div></div>
-            <div><span class="muted">Isolated Database File</span><div style="font-size:15px;font-weight:700" id="infoDb">—</div></div>
-            <div><span class="muted">Activation Key</span><div style="font-size:15px;font-weight:700" id="infoAct">—</div></div>
+            <div><span class="muted">Organization Code</span>
+              <div style="font-size:20px;font-weight:800" id="infoCode">—</div>
+            </div>
+            <div><span class="muted">Isolated Database File</span>
+              <div style="font-size:15px;font-weight:700" id="infoDb">—</div>
+            </div>
+            <div><span class="muted">Activation Key</span>
+              <div style="font-size:15px;font-weight:700" id="infoAct">—</div>
+            </div>
           </div>
           <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
             <a href="../employee-app/" target="_blank"><button class="btn-pri">Open Employee GPS App</button></a>
@@ -144,7 +159,10 @@
             <div><label>Shift Start</label><input id="empStart" value="10:00" /></div>
             <div><label>Shift End</label><input id="empEnd" value="16:00" /></div>
             <div><label>Annual CL</label><input id="empAnnualCL" type="number" step="0.5" min="0" value="12" /></div>
-            <div><label>Admin Monitor App?</label><select id="empAdmin"><option value="0">No (Employee only)</option><option value="1">Yes (Paid plan)</option></select></div>
+            <div><label>Admin Monitor App?</label><select id="empAdmin">
+                <option value="0">No (Employee only)</option>
+                <option value="1">Yes (Paid plan)</option>
+              </select></div>
           </div>
           <button id="addEmpBtn" class="btn-ok" style="margin-top:12px">Add Employee</button>
           <div id="empMsg"></div>
@@ -154,7 +172,18 @@
           <div id="empSummary" class="stats" style="margin-bottom:12px"></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>ID</th><th>Name</th><th>Role / Dept</th><th>Shift</th><th>Login Access</th><th>Device</th><th>CL</th><th>Actions</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Role / Dept</th>
+                  <th>Shift</th>
+                  <th>Login Access</th>
+                  <th>Device</th>
+                  <th>CL</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
               <tbody id="empBody"></tbody>
             </table>
           </div>
@@ -181,7 +210,16 @@
           <h3>Active GPS Zones</h3>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Latitude</th><th>Longitude</th><th>Radius</th><th>Max Accuracy</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Latitude</th>
+                  <th>Longitude</th>
+                  <th>Radius</th>
+                  <th>Max Accuracy</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
               <tbody id="zoneBody"></tbody>
             </table>
           </div>
@@ -194,7 +232,13 @@
           <div class="grid-3">
             <div><label>Employee ID</label><input id="mEmpId" placeholder="EMP001" /></div>
             <div><label>Date</label><input id="mDate" type="date" /></div>
-            <div><label>Status</label><select id="mStatus"><option>Present</option><option>Absent</option><option>CL</option><option>OD</option><option>Half CL</option></select></div>
+            <div><label>Status</label><select id="mStatus">
+                <option>Present</option>
+                <option>Absent</option>
+                <option>CL</option>
+                <option>OD</option>
+                <option>Half CL</option>
+              </select></div>
             <div><label>In Time</label><input id="mIn" placeholder="10:00:00" /></div>
             <div><label>Out Time</label><input id="mOut" placeholder="16:00:00" /></div>
             <div><label>Remarks</label><input id="mRem" placeholder="Manual entry" /></div>
@@ -203,7 +247,8 @@
           <div id="attMsg"></div>
         </div>
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
             <h3 style="margin:0">Attendance Records</h3>
             <div style="display:flex;gap:8px">
               <input id="attFilterDate" type="date" style="width:auto" />
@@ -213,7 +258,17 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Employee</th><th>In</th><th>Out</th><th>GPS Zone / Dist</th><th>Status</th><th>Late Approval</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Employee</th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>GPS Zone / Dist</th>
+                  <th>Status</th>
+                  <th>Late Approval</th>
+                </tr>
+              </thead>
               <tbody id="attBody"></tbody>
             </table>
           </div>
@@ -222,7 +277,8 @@
 
       <section id="view-att-report" class="hidden">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
             <h3 style="margin:0">📋 Attendance Report (Daily / Weekly / Monthly / Date Range)</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button id="arPrintBtn" class="btn-pri btn-sm" type="button">🖨️ Print Report</button>
@@ -311,13 +367,15 @@
               <tbody id="arSumBody"></tbody>
             </table>
           </div>
-          <div class="muted" style="margin-top:12px;text-align:center;font-size:11px">Powered by SoumyaInfotech | Contact for Support: 9776016457 | Web: www.stardot.co.in</div>
+          <div class="muted" style="margin-top:12px;text-align:center;font-size:11px">Powered by SoumyaInfotech |
+            Contact for Support: 9776016457 | Web: www.stardot.co.in</div>
         </div>
       </section>
 
       <section id="view-leaves" class="hidden">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
             <h3 style="margin:0">📝 CL &amp; Leave Balance Report</h3>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <input id="lrMonth" type="month" style="width:auto" />
@@ -355,7 +413,17 @@
           <div id="leaveMsg"></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Type</th>
+                  <th>Dates</th>
+                  <th>Days</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
               <tbody id="leaveBody"></tbody>
             </table>
           </div>
@@ -369,15 +437,60 @@
             <div><label>Office Start Time</label><input id="setStart" value="10:00" /></div>
             <div><label>Office End Time</label><input id="setEnd" value="16:00" /></div>
             <div><label>Grace / Relaxation (Minutes)</label><input id="setGrace" type="number" value="10" /></div>
-            <div><label>Device Lock Enabled</label><select id="setLock"><option value="true">Yes (1 Phone = 1 Employee)</option><option value="false">No</option></select></div>
-            <div><label>Late Approval Required?</label><select id="setLateApproval"><option value="false">No (Bypass — Mark Present with Late Time)</option><option value="true">Yes (Admin Approval Required)</option></select></div>
+            <div><label>Device Lock Enabled</label><select id="setLock">
+                <option value="true">Yes (1 Phone = 1 Employee)</option>
+                <option value="false">No</option>
+              </select></div>
+            <div><label>Late Approval Required?</label><select id="setLateApproval">
+                <option value="false">No (Bypass — Mark Present with Late Time)</option>
+                <option value="true">Yes (Admin Approval Required)</option>
+              </select></div>
           </div>
           <button id="saveSettingsBtn" class="btn-pri" style="margin-top:12px">Save Settings</button>
           <div id="setMsg"></div>
         </div>
         <div class="card">
+          <h3>🏢 Organization Profile Details (Update Name, Mobile, Email, Address)</h3>
+          <div class="grid-3">
+            <div><label>School / Office Name</label><input id="profOrgName" /></div>
+            <div><label>Owner / Principal Name</label><input id="profOwnerName" /></div>
+            <div><label>Mobile Number</label><input id="profMobile" /></div>
+            <div><label>Login Email Address</label><input id="profEmail" type="email" /></div>
+            <div><label>Address</label><input id="profAddress" /></div>
+            <div style="display:flex;align-items:end">
+              <button id="saveProfileBtn" class="btn-ok" type="button" style="width:100%">Save Profile Details</button>
+            </div>
+          </div>
+          <div id="profMsg"></div>
+        </div>
+        <div class="card" id="brandingCard">
+          <h3>🎨 Custom App Name &amp; Launcher Icon (Desktop / Mobile Shortcut)</h3>
+          <p class="muted">Apne School / Office ka custom logo aur app name set karein. Install karte waqt desktop/mobile shortcut par aapka hi icon aur naam dikhega.</p>
+          <div class="grid-3">
+            <div>
+              <label>Custom App Name</label>
+              <input id="brandAppName" placeholder="e.g. ACE Attendance" />
+            </div>
+            <div>
+              <label>Upload Logo (PNG / JPG)</label>
+              <input id="brandLogoFile" type="file" accept="image/png,image/jpeg,image/webp" />
+            </div>
+            <div>
+              <label>Icon Color (if no logo)</label>
+              <input id="brandColor" type="color" value="#2563eb" style="height:42px;padding:4px" />
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <img id="brandIconPreview" alt="Icon Preview" style="width:64px;height:64px;border-radius:14px;border:1px solid var(--line);object-fit:cover;background:#fff" />
+            <button id="saveBrandingBtn" class="btn-pri" type="button">Save Launcher Icon &amp; Name</button>
+            <button id="resetBrandingBtn" class="btn-ghost" type="button">Reset Default</button>
+          </div>
+          <div id="brandMsg"></div>
+        </div>
+        <div class="card">
           <h3>💾 Custom Backup Folder &amp; Data Export</h3>
-          <p class="muted">Apne PC / Pendrive / OneDrive par koi bhi custom folder choose karein aur full attendance, employees, leaves, aur settings backup save karein.</p>
+          <p class="muted">Apne PC / Pendrive / OneDrive par koi bhi custom folder choose karein aur full attendance,
+            employees, leaves, aur settings backup save karein.</p>
           <div class="grid-2">
             <div>
               <label>Custom Backup Prefix / Folder Note</label>
@@ -401,14 +514,19 @@
         <div class="card">
           <h3>💳 Current Subscription &amp; Feature Flags</h3>
           <div id="planFeaturesGrid" class="feat-grid"></div>
-          <p class="muted" style="margin-top:14px">Want to unlock all features (Selfie Verification, Leave Management, CSV Export, Multi-Admin, DB Backup, Unlimited Staff &amp; GPS Zones)? Contact the Developer Admin to upgrade to <strong>Pro</strong> or <strong>Enterprise</strong>.</p>
+          <p class="muted" style="margin-top:14px">Want to unlock all features (Selfie Verification, Leave Management,
+            CSV Export, Multi-Admin, DB Backup, Unlimited Staff &amp; GPS Zones)? Contact the Developer Admin to upgrade
+            to <strong>Pro</strong> or <strong>Enterprise</strong>.</p>
         </div>
       </section>
-      <footer class="app-footer">Powered by <strong>SoumyaInfotech</strong> · Contact for Support: <strong>9776016457</strong> · Web: <a href="https://www.stardot.co.in" target="_blank">www.stardot.co.in</a></footer>
+      <footer class="app-footer">Powered by <strong>SoumyaInfotech</strong> · Contact for Support:
+        <strong>9776016457</strong> · Web: <a href="https://www.stardot.co.in" target="_blank">www.stardot.co.in</a>
+      </footer>
     </main>
   </div>
 
   <script src="../apps-config.js"></script>
   <script src="app.js"></script>
 </body>
+
 </html>

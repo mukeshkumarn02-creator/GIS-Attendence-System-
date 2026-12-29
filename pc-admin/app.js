@@ -267,6 +267,7 @@ function renderBanners() {
   $('infoAct').textContent = tenant.activationCode;
   renderGoogleSheetBox();
   applyFeatureFlags();
+  if (typeof applyCustomBranding === 'function') applyCustomBranding();
 
   const nb = $('noticeBanner');
   if (tenant.noticeMessage) {
@@ -1182,7 +1183,38 @@ async function loadSettings() {
   if ($('backupPrefix')) {
     $('backupPrefix').value = localStorage.getItem('gisBackupPrefix') || `${tenant?.tenantCode || 'GIS'}-Backup`;
   }
+  if (tenant) {
+    if ($('profOrgName')) $('profOrgName').value = tenant.orgName || '';
+    if ($('profOwnerName')) $('profOwnerName').value = tenant.ownerName || '';
+    if ($('profMobile')) $('profMobile').value = tenant.ownerMobile || '';
+    if ($('profEmail')) $('profEmail').value = tenant.ownerEmail || '';
+    if ($('profAddress')) $('profAddress').value = tenant.address || '';
+  }
   renderGoogleSheetBox();
+}
+
+if ($('saveProfileBtn')) {
+  $('saveProfileBtn').onclick = async () => {
+    try {
+      const data = await api('/api/tenant/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          orgName: $('profOrgName').value.trim(),
+          ownerName: $('profOwnerName').value.trim(),
+          ownerMobile: $('profMobile').value.trim(),
+          ownerEmail: $('profEmail').value.trim(),
+          address: $('profAddress').value.trim(),
+        }),
+      });
+      if (data.tenant) {
+        tenant = data.tenant;
+        renderBanners();
+      }
+      showMsg($('profMsg'), '✅ Profile details updated successfully!');
+    } catch (e) {
+      showMsg($('profMsg'), e.message, true);
+    }
+  };
 }
 
 let customBackupDirHandle = null;
@@ -1360,6 +1392,136 @@ function renderPlan() {
     })
     .join('');
 }
+
+// Dynamic Custom Launcher Icon & PWA Manifest per School/Office
+function generateInitialsIcon(name, bgHex, size = 192) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = bgHex || '#2563eb';
+  ctx.fillRect(0, 0, size, size);
+  const words = String(name || 'GIS').trim().split(/\s+/).filter(Boolean);
+  const initials = (words.length >= 2 ? words[0][0] + words[1][0] : (words[0] || 'G').slice(0, 2)).toUpperCase();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 ${Math.round(size * 0.4)}px system-ui, Segoe UI, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(initials, size / 2, size / 2 + size * 0.03);
+  return canvas.toDataURL('image/png');
+}
+
+function resizeImageToIcon(dataUrl, size) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      const scale = Math.max(size / img.width, size / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+let currentManifestBlobUrl = '';
+
+function applyCustomBranding() {
+  const appName = localStorage.getItem('gisBrandName') || (tenant ? `${tenant.orgName} Attendance` : 'GIS Attendance Admin');
+  const shortName = appName.slice(0, 12);
+  const color = localStorage.getItem('gisBrandColor') || '#2563eb';
+  const icon192 = localStorage.getItem('gisBrandIcon192') || generateInitialsIcon(tenant?.orgName || appName, color, 192);
+  const icon512 = localStorage.getItem('gisBrandIcon512') || generateInitialsIcon(tenant?.orgName || appName, color, 512);
+
+  document.title = appName;
+
+  // Favicon
+  let fav = document.querySelector('link[rel="icon"]');
+  if (!fav) {
+    fav = document.createElement('link');
+    fav.rel = 'icon';
+    document.head.appendChild(fav);
+  }
+  fav.href = icon192;
+
+  // Dynamic manifest for custom installed launcher icon & name
+  const manifestObj = {
+    name: appName,
+    short_name: shortName,
+    description: `${appName} — GIS Attendance System`,
+    start_url: window.location.href.split('?')[0],
+    display: 'standalone',
+    background_color: '#0f172a',
+    theme_color: color,
+    icons: [
+      { src: icon192, sizes: '192x192', type: 'image/png' },
+      { src: icon512, sizes: '512x512', type: 'image/png' },
+    ],
+  };
+  if (currentManifestBlobUrl) URL.revokeObjectURL(currentManifestBlobUrl);
+  currentManifestBlobUrl = URL.createObjectURL(new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' }));
+  let mLink = document.querySelector('link[rel="manifest"]');
+  if (!mLink) {
+    mLink = document.createElement('link');
+    mLink.rel = 'manifest';
+    document.head.appendChild(mLink);
+  }
+  mLink.href = currentManifestBlobUrl;
+
+  if ($('brandAppName')) $('brandAppName').value = appName;
+  if ($('brandColor')) $('brandColor').value = color;
+  if ($('brandIconPreview')) $('brandIconPreview').src = icon192;
+  if ($('brandingCard')) $('brandingCard').classList.toggle('hidden', !hasFeature('customBranding'));
+}
+
+if ($('saveBrandingBtn')) {
+  $('saveBrandingBtn').onclick = async () => {
+    try {
+      const name = ($('brandAppName').value || (tenant ? `${tenant.orgName} Attendance` : 'GIS Attendance')).trim();
+      const color = $('brandColor').value || '#2563eb';
+      const fileInput = $('brandLogoFile');
+      localStorage.setItem('gisBrandName', name);
+      localStorage.setItem('gisBrandColor', color);
+
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        const reader = new FileReader();
+        const rawUrl = await new Promise((res, rej) => {
+          reader.onload = () => res(reader.result);
+          reader.onerror = rej;
+          reader.readAsDataURL(fileInput.files[0]);
+        });
+        const [i192, i512] = await Promise.all([resizeImageToIcon(rawUrl, 192), resizeImageToIcon(rawUrl, 512)]);
+        localStorage.setItem('gisBrandIcon192', i192);
+        localStorage.setItem('gisBrandIcon512', i512);
+      } else if (!localStorage.getItem('gisBrandIcon192')) {
+        localStorage.setItem('gisBrandIcon192', generateInitialsIcon(name, color, 192));
+        localStorage.setItem('gisBrandIcon512', generateInitialsIcon(name, color, 512));
+      }
+      applyCustomBranding();
+      showMsg($('brandMsg'), '✅ Custom Launcher Icon & App Name saved! Ab "Install App" dabane par aapka icon aur naam shortcut mein aayega.');
+    } catch (e) {
+      showMsg($('brandMsg'), e.message, true);
+    }
+  };
+}
+
+if ($('resetBrandingBtn')) {
+  $('resetBrandingBtn').onclick = () => {
+    ['gisBrandName', 'gisBrandColor', 'gisBrandIcon192', 'gisBrandIcon512'].forEach((k) => localStorage.removeItem(k));
+    applyCustomBranding();
+    showMsg($('brandMsg'), 'Default branding restored.');
+  };
+}
+
+applyCustomBranding();
 
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {

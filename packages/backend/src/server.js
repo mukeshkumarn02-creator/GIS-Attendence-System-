@@ -610,6 +610,31 @@ async function handleRequest(req, res) {
       });
     }
 
+    if (pathname === '/api/tenant/profile' && method === 'PUT') {
+      const ctx = requireTenantAuth(req, res, ['tenant_admin']);
+      if (!ctx) return;
+      if (!requireActiveTenant(res, ctx.state)) return;
+      const body = await readJsonBody(req);
+      const nextOrg = body.orgName !== undefined && String(body.orgName).trim() ? String(body.orgName).trim() : ctx.tenant.org_name;
+      const nextOwner = body.ownerName !== undefined && String(body.ownerName).trim() ? String(body.ownerName).trim() : ctx.tenant.owner_name;
+      const nextMobile = body.ownerMobile !== undefined ? String(body.ownerMobile).trim() : ctx.tenant.owner_mobile;
+      const nextAddr = body.address !== undefined ? String(body.address).trim() : ctx.tenant.address;
+      let nextEmail = ctx.tenant.owner_email;
+      if (body.ownerEmail !== undefined && String(body.ownerEmail).trim()) {
+        const candidate = String(body.ownerEmail).trim().toLowerCase();
+        const dup = getMasterDb().prepare('SELECT tenant_code FROM tenants WHERE owner_email = ? AND tenant_code != ?').get(candidate, ctx.state.tenantCode);
+        if (dup) return sendJson(res, 409, { ok: false, error: 'This email is already used by another organization.' });
+        nextEmail = candidate;
+      }
+      getMasterDb()
+        .prepare('UPDATE tenants SET org_name = ?, owner_name = ?, owner_mobile = ?, owner_email = ?, address = ?, updated_at = ? WHERE tenant_code = ?')
+        .run(nextOrg, nextOwner, nextMobile, nextEmail, nextAddr, new Date().toISOString(), ctx.state.tenantCode);
+      const updated = computeTenantState(getTenantRow(ctx.state.tenantCode));
+      logTenantAudit(ctx.tenantDb, ctx.auth.email, 'PROFILE_UPDATED', `${nextOrg} (${nextEmail})`);
+      scheduleOrgGoogleSheetSync(ctx.state.tenantCode, 'profile_updated');
+      return sendJson(res, 200, { ok: true, tenant: updated, message: 'Profile updated successfully.' });
+    }
+
     if (pathname === '/api/tenant/dashboard' && method === 'GET') {
       const ctx = requireTenantAuth(req, res);
       if (!ctx) return;

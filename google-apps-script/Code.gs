@@ -970,6 +970,26 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, tenant: state };
     }
 
+    if (pathname === '/api/tenant/profile' && method === 'PUT') {
+      if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
+      if (body.orgName !== undefined && String(body.orgName).trim()) tenantRow.org_name = String(body.orgName).trim();
+      if (body.ownerName !== undefined && String(body.ownerName).trim()) tenantRow.owner_name = String(body.ownerName).trim();
+      if (body.ownerMobile !== undefined) tenantRow.owner_mobile = String(body.ownerMobile).trim();
+      if (body.address !== undefined) tenantRow.address = String(body.address).trim();
+      if (body.ownerEmail !== undefined && String(body.ownerEmail).trim()) {
+        var newEm = String(body.ownerEmail).trim().toLowerCase();
+        var dup = readTable(masterSS, 'Tenants').find(function (x) {
+          return String(x.owner_email).toLowerCase() === newEm && String(x.tenant_code) !== String(tenantRow.tenant_code);
+        });
+        if (dup) return fail(409, 'This email address is already used by another organization.');
+        tenantRow.owner_email = newEm;
+      }
+      tenantRow.updated_at = new Date().toISOString();
+      updateRowObj(masterSS, 'Tenants', MASTER_TABS.Tenants, tenantRow._rowIndex, tenantRow);
+      refreshTenantDerivedTabs(tenantRow, tenantSS);
+      return { ok: true, tenant: computeTenantState(tenantRow), message: 'Profile updated successfully.' };
+    }
+
     if (pathname === '/api/tenant/dashboard' && method === 'GET') {
       var today = indiaDate();
       var empsAll = readTable(tenantSS, 'Employees');
