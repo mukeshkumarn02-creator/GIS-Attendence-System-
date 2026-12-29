@@ -733,6 +733,27 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, message: `Device binding reset for ${empId}.` });
     }
 
+    const empAccessMatch = pathname.match(/^\/api\/tenant\/employees\/([^/]+)\/access$/);
+    if (empAccessMatch && method === 'PUT') {
+      const ctx = requireTenantAuth(req, res);
+      if (!ctx) return;
+      if (!requireActiveTenant(res, ctx.state)) return;
+      const empId = decodeURIComponent(empAccessMatch[1]).toUpperCase();
+      const emp = ctx.tenantDb.prepare('SELECT * FROM employees WHERE employee_id = ?').get(empId);
+      if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found.' });
+      const body = await readJsonBody(req);
+      const nextStatus = body.status !== undefined ? (body.status === 'Inactive' ? 'Inactive' : 'Active') : emp.status;
+      const nextPinHash = body.pin !== undefined && String(body.pin).trim() !== '' ? hashPassword(String(body.pin).trim()) : emp.pin_hash;
+      const nextAdmin = body.adminEnabled !== undefined ? (body.adminEnabled ? 1 : 0) : emp.admin_enabled;
+      ctx.tenantDb
+        .prepare('UPDATE employees SET status = ?, pin_hash = ?, admin_enabled = ?, updated_at = ? WHERE employee_id = ?')
+        .run(nextStatus, nextPinHash, nextAdmin, new Date().toISOString(), empId);
+      const updated = ctx.tenantDb.prepare('SELECT * FROM employees WHERE employee_id = ?').get(empId);
+      logTenantAudit(ctx.tenantDb, ctx.auth.email || ctx.auth.employeeId, 'LOGIN_ACCESS_UPDATED', `${empId} -> ${nextStatus}`);
+      scheduleOrgGoogleSheetSync(ctx.state.tenantCode, 'employee_access_updated');
+      return sendJson(res, 200, { ok: true, employee: sanitizeEmployeeRow(updated), message: `Login access updated for ${empId}.` });
+    }
+
     const empDeleteMatch = pathname.match(/^\/api\/tenant\/employees\/([^/]+)$/);
     if (empDeleteMatch && method === 'DELETE') {
       const ctx = requireTenantAuth(req, res, ['tenant_admin']);

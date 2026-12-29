@@ -281,32 +281,44 @@ async function loadEmployees() {
 
   $('empBody').innerHTML = emps.length
     ? emps
-        .map(
-          (e) => `<tr>
+        .map((e) => {
+          const isActive = String(e.status).toLowerCase() === 'active';
+          return `<tr>
             <td><code>${esc(e.employeeId)}</code></td>
             <td><strong>${esc(e.name)}</strong><br/><span class="muted">${esc(e.mobile)}</span></td>
             <td>${esc(e.role)}<br/><span class="muted">${esc(e.department)}</span></td>
             <td>${esc(e.shiftStart)} - ${esc(e.shiftEnd)}</td>
+            <td>
+              ${isActive ? `<span class="badge b-ok">Login Allowed</span>` : `<span class="badge b-bad">Login Blocked</span>`}
+              ${e.adminEnabled ? `<br/><span class="badge b-pri" style="margin-top:3px">Admin App</span>` : ''}
+            </td>
             <td>${e.deviceBound ? `<span class="badge b-ok">Bound</span>` : `<span class="badge b-warn">Unbound</span>`}</td>
             <td>${e.usedCL} / ${e.annualCL}</td>
-            <td>
+            <td style="display:flex;gap:4px;flex-wrap:wrap">
+              <button class="btn-ok btn-sm" onclick="copyEmpLogin('${esc(e.employeeId)}','${esc(e.name)}')">Copy Login</button>
+              <button class="btn-ghost btn-sm" onclick="toggleEmpLogin('${esc(e.employeeId)}', ${isActive ? 'false' : 'true'})">${isActive ? 'Block Login' : 'Allow Login'}</button>
+              <button class="btn-ghost btn-sm" onclick="changeEmpPin('${esc(e.employeeId)}')">Set PIN</button>
+              <button class="btn-ghost btn-sm" onclick="toggleEmpAdmin('${esc(e.employeeId)}', ${e.adminEnabled ? 'false' : 'true'})">${e.adminEnabled ? 'Revoke Admin' : 'Give Admin'}</button>
               <button class="btn-ghost btn-sm" onclick="resetDevice('${esc(e.employeeId)}')">Reset Device</button>
               <button class="btn-bad btn-sm" onclick="delEmployee('${esc(e.employeeId)}')">Delete</button>
             </td>
-          </tr>`
-        )
+          </tr>`;
+        })
         .join('')
-    : `<tr><td colspan="7" class="muted" style="text-align:center">No employees yet. Add your first employee above.</td></tr>`;
+    : `<tr><td colspan="8" class="muted" style="text-align:center">No employees yet. Add your first employee above.</td></tr>`;
 }
 
 $('addEmpBtn').onclick = async () => {
   try {
+    const newId = $('empId').value.trim().toUpperCase();
+    const newName = $('empName').value.trim();
+    const newPin = $('empPin').value.trim() || '1234';
     await api('/api/tenant/employees', {
       method: 'POST',
       body: JSON.stringify({
-        employeeId: $('empId').value.trim(),
-        name: $('empName').value.trim(),
-        pin: $('empPin').value.trim(),
+        employeeId: newId,
+        name: newName,
+        pin: newPin,
         role: $('empRole').value.trim(),
         department: $('empDept').value.trim(),
         mobile: $('empMobile').value.trim(),
@@ -315,7 +327,12 @@ $('addEmpBtn').onclick = async () => {
         adminEnabled: $('empAdmin').value === '1',
       }),
     });
-    showMsg($('empMsg'), 'Employee added successfully.');
+    const appUrl = new URL('../employee-app/', window.location.href).href;
+    $('empMsg').innerHTML = `<div class="msg ok">
+      <strong>✅ Employee enrolled &amp; login access ready!</strong><br/>
+      Org Code: <code>${esc(tenant.tenantCode)}</code> · Employee ID: <code>${esc(newId)}</code> · PIN: <code>${esc(newPin)}</code><br/>
+      Employee App Link: <a href="${esc(appUrl)}" target="_blank" style="color:#93c5fd">${esc(appUrl)}</a>
+    </div>`;
     $('empId').value = '';
     $('empName').value = '';
     loadEmployees();
@@ -323,6 +340,56 @@ $('addEmpBtn').onclick = async () => {
     showMsg($('empMsg'), e.message, true);
   }
 };
+
+function copyEmpLogin(empId, empName) {
+  const appUrl = new URL('../employee-app/', window.location.href).href;
+  const text = `Attendance App Login (${tenant.orgName})\nName: ${empName}\nApp Link: ${appUrl}\nOrg Code: ${tenant.tenantCode}\nEmployee ID: ${empId}\nPIN: (your assigned PIN)`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showMsg($('empMsg'), `Login details copied for ${empId}. Share on WhatsApp!`)).catch(() => prompt('Copy login details:', text));
+  } else {
+    prompt('Copy login details:', text);
+  }
+}
+
+async function toggleEmpLogin(id, allow) {
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}/access`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: allow ? 'Active' : 'Inactive' }),
+    });
+    showMsg($('empMsg'), allow ? `Login ALLOWED for ${id}.` : `Login BLOCKED for ${id}.`);
+    loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
+}
+
+async function changeEmpPin(id) {
+  const newPin = prompt(`Enter new login PIN for ${id}:`);
+  if (!newPin || !newPin.trim()) return;
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}/access`, {
+      method: 'PUT',
+      body: JSON.stringify({ pin: newPin.trim() }),
+    });
+    showMsg($('empMsg'), `New PIN set for ${id}: ${newPin.trim()}`);
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
+}
+
+async function toggleEmpAdmin(id, enable) {
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}/access`, {
+      method: 'PUT',
+      body: JSON.stringify({ adminEnabled: enable }),
+    });
+    showMsg($('empMsg'), enable ? `Mobile Admin App access GRANTED to ${id}.` : `Mobile Admin App access REMOVED from ${id}.`);
+    loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
+}
 
 async function resetDevice(id) {
   await api(`/api/tenant/employees/${encodeURIComponent(id)}/reset-device`, { method: 'POST' });

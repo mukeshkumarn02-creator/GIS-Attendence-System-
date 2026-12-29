@@ -1009,6 +1009,21 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, message: 'Device binding reset for ' + targetId };
     }
 
+    var mAccess = pathname.match(/^\/api\/tenant\/employees\/([^/]+)\/access$/);
+    if (mAccess && method === 'PUT') {
+      if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
+      var aId = decodeURIComponent(mAccess[1]).toUpperCase();
+      var empA = readTable(tenantSS, 'Employees').find(function (e) { return String(e.employee_id).toUpperCase() === aId; });
+      if (!empA) return fail(404, 'Employee not found.');
+      if (body.status !== undefined) empA.status = body.status === 'Inactive' ? 'Inactive' : 'Active';
+      if (body.pin !== undefined && String(body.pin).trim() !== '') empA.pin_hash = hashSecret(String(body.pin).trim());
+      if (body.adminEnabled !== undefined) empA.admin_enabled = body.adminEnabled ? 1 : 0;
+      empA.updated_at = new Date().toISOString();
+      updateRowObj(tenantSS, 'Employees', TENANT_TABS.Employees, empA._rowIndex, empA);
+      refreshTenantDerivedTabs(tenantRow, tenantSS);
+      return { ok: true, employee: sanitizeEmployee(empA), message: 'Login access updated for ' + aId };
+    }
+
     var mDelEmp = pathname.match(/^\/api\/tenant\/employees\/([^/]+)$/);
     if (mDelEmp && method === 'DELETE') {
       var dId = decodeURIComponent(mDelEmp[1]).toUpperCase();
