@@ -56,6 +56,34 @@ $('logoutBtn').onclick = () => {
 };
 $('refreshBtn').onclick = loadAll;
 
+let cachedAdminAtt = [];
+let cachedOrgName = '';
+
+function sendEmpReportWa(empId, empName, empMobile, dateStr, inTime, outTime, status, lateMin) {
+  const digits = String(empMobile || '').replace(/\D/g, '');
+  const waNum = digits.length === 10 ? `91${digits}` : digits;
+  const msg = `📋 *Daily Attendance Update — ${cachedOrgName}*\n\n👤 *${empName}* (${empId})\nDate: *${fmtDateIN(dateStr)}*\nIn Time: *${inTime ? fmtTimeIST(inTime) + ' IST' : '—'}*\nOut Time: *${outTime ? fmtTimeIST(outTime) + ' IST' : '—'}*\nStatus: *${status}*${Number(lateMin || 0) > 0 ? `\nLate By: *${lateMin} min*` : ''}\n\n_Powered by SoumyaInfotech | 9776016457_`;
+  const url = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank');
+}
+
+function renderDateWiseAttendance(targetDate) {
+  const list = cachedAdminAtt.filter((a) => String(a.date).slice(0, 10) === targetDate);
+  $('todayList').innerHTML = list.length
+    ? list
+        .map(
+          (a) => `<div class="item">
+            <strong>${esc(a.employee_id)} — ${esc(a.employee_name || '')}</strong>
+            <div class="muted">${esc(fmtDateIN(a.date))} • In: ${esc(a.in_time ? fmtTimeIST(a.in_time) : '—')} | Out: ${esc(a.out_time ? fmtTimeIST(a.out_time) : '—')} • <b>${esc(a.status)}</b>${Number(a.late_minutes || 0) > 0 ? ` (${a.late_minutes}m late)` : ''}</div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+              <button class="btn-ok" style="background:#16a34a;padding:6px 10px;font-size:11px;width:auto" onclick="sendEmpReportWa('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}','${esc(a.out_time || '')}','${esc(a.status)}',${Number(a.late_minutes || 0)})">💬 Send Report / Notification</button>
+            </div>
+          </div>`
+        )
+        .join('')
+    : `<div class="muted">No attendance records on ${esc(fmtDateIN(targetDate))}.</div>`;
+}
+
 async function loadAll() {
   try {
     const [dash, att, lv] = await Promise.all([
@@ -63,6 +91,8 @@ async function loadAll() {
       api('/api/tenant/attendance'),
       api('/api/tenant/leaves'),
     ]);
+    cachedAdminAtt = att.attendance || [];
+    cachedOrgName = dash.tenant.orgName || '';
     $('loginCard').classList.add('hidden');
     $('dashView').classList.remove('hidden');
     $('orgTitle').textContent = dash.tenant.orgName;
@@ -106,17 +136,26 @@ async function loadAll() {
           .join('')
       : '<div class="muted">No pending leave requests.</div>';
 
-    const today = att.attendance.filter((a) => a.date === dash.date);
-    $('todayList').innerHTML = today.length
-      ? today
-          .map(
-            (a) => `<div class="item">
-              <strong>${esc(a.employee_id)} — ${esc(a.employee_name || '')}</strong>
-              <div class="muted">In: ${esc(a.in_time ? fmtTimeIST(a.in_time) : '—')} | Out: ${esc(a.out_time ? fmtTimeIST(a.out_time) : '—')} • ${esc(a.status)}</div>
-            </div>`
-          )
-          .join('')
-      : '<div class="muted">No check-ins recorded today.</div>';
+    if ($('filterDate')) {
+      if (!$('filterDate').value) $('filterDate').value = dash.date;
+      renderDateWiseAttendance($('filterDate').value);
+      $('filterDate').onchange = () => renderDateWiseAttendance($('filterDate').value);
+    }
+    if ($('todayDateBtn')) {
+      $('todayDateBtn').onclick = () => {
+        $('filterDate').value = dash.date;
+        renderDateWiseAttendance(dash.date);
+      };
+    }
+    if ($('sendDailyWaBtn')) {
+      $('sendDailyWaBtn').onclick = () => {
+        const d = $('filterDate').value || dash.date;
+        const rows = cachedAdminAtt.filter((a) => String(a.date).slice(0, 10) === d);
+        const lines = rows.map((a) => `• ${a.employee_id} ${a.employee_name || ''}: In ${a.in_time ? fmtTimeIST(a.in_time) : '—'} | Out ${a.out_time ? fmtTimeIST(a.out_time) : '—'} | ${a.status}`).join('\n');
+        const msg = `📋 *Daily Attendance Report — ${cachedOrgName}*\nDate: *${fmtDateIN(d)}*\nTotal: *${rows.length}*\n\n${lines || 'No records'}\n\n_Powered by SoumyaInfotech | 9776016457_`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+      };
+    }
   } catch (e) {
     $('logoutBtn').click();
   }
@@ -160,5 +199,11 @@ if ($('installAppBtn')) {
     deferredInstallPrompt = null;
   };
 }
+
+// Auto-fill Org Code from Admin Monitor QR Code
+try {
+  const qOrg = new URLSearchParams(window.location.search).get('org');
+  if (qOrg && $('orgCode')) $('orgCode').value = qOrg.trim().toUpperCase();
+} catch {}
 
 if (token) loadAll();

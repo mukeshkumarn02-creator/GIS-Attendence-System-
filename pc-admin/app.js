@@ -293,6 +293,20 @@ function renderBanners() {
   $('infoCode').textContent = tenant.tenantCode;
   $('infoDb').textContent = tenant.dbFilename;
   $('infoAct').textContent = tenant.activationCode;
+  const adminAppUrl = new URL(`../admin-app/?org=${encodeURIComponent(tenant.tenantCode)}`, window.location.href).href;
+  const empAppUrl = new URL(`../employee-app/?org=${encodeURIComponent(tenant.tenantCode)}`, window.location.href).href;
+  if ($('dashAdminQr')) {
+    $('dashAdminQr').src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(adminAppUrl)}`;
+  }
+  if ($('dashEmpQr')) {
+    $('dashEmpQr').src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(empAppUrl)}`;
+  }
+  if ($('shareAdminQrBtn')) {
+    $('shareAdminQrBtn').onclick = () => openWhatsApp('', `🛡️ *Admin Mobile Monitor App*\nOrg: *${tenant.orgName}*\nOrg Code: *${tenant.tenantCode}*\n\nOpen & Install: ${adminAppUrl}\n\n_Control daily In/Out, date-wise reports, late & leave approvals on mobile._`);
+  }
+  if ($('shareEmpQrBtn')) {
+    $('shareEmpQrBtn').onclick = () => openWhatsApp('', `📍 *Employee GPS Attendance App*\nOrg: *${tenant.orgName}*\nOrg Code: *${tenant.tenantCode}*\n\nOpen & Install: ${empAppUrl}`);
+  }
   renderGoogleSheetBox();
   applyFeatureFlags();
   if (typeof applyCustomBranding === 'function') applyCustomBranding();

@@ -70,7 +70,14 @@
       </div>
 
       <div class="card">
-        <strong>👥 Live Today Attendance</strong>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <strong>👥 Date-Wise Employee In/Out Report</strong>
+          <button id="sendDailyWaBtn" class="btn-ok" type="button" style="width:auto;padding:6px 10px;font-size:11px;background:#16a34a">💬 Full Report</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
+          <input id="filterDate" type="date" style="margin:0;flex:1" />
+          <button id="todayDateBtn" class="btn-ghost" type="button" style="width:auto;padding:8px 10px;font-size:12px">Today</button>
+        </div>
         <div id="todayList" style="margin-top:8px"></div>
       </div>
     </div>
