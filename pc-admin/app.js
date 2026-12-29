@@ -402,6 +402,8 @@ function renderBanners() {
     }
   } else {
     nb.classList.add('hidden');
+    const oldOverlay = $('gisPayLockOverlay');
+    if (oldOverlay) oldOverlay.remove();
   }
 
   const pb = $('planBanner');
