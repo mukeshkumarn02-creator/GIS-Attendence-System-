@@ -221,4 +221,20 @@ $('applyLeaveBtn').onclick = async () => {
   }
 };
 
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+if ($('installAppBtn')) {
+  $('installAppBtn').onclick = async () => {
+    if (!deferredInstallPrompt) {
+      return alert('Mobile par install karne ke liye browser menu (⋮) kholein aur "Add to Home screen / Install app" select karein.');
+    }
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+  };
+}
+
 if (token) enterDash();
