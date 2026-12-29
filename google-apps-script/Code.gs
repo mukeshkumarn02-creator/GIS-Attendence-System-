@@ -1207,6 +1207,7 @@ function routeRequest(method, pathname, query, body, token) {
 
     if (pathname === '/api/tenant/attendance/manual' && method === 'POST') {
       var mEmpId = String(body.employeeId || '').trim().toUpperCase();
+      if (!mEmpId) return fail(400, 'Please select an employee.');
       var mDate = String(body.date || indiaDate()).slice(0, 10);
       var allA = readTable(tenantSS, 'Attendance');
       var ex = allA.find(function (a) { return String(a.employee_id).toUpperCase() === mEmpId && String(a.date).slice(0, 10) === mDate; });

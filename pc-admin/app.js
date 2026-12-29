@@ -1117,7 +1117,19 @@ async function delZone(id) {
 
 async function loadAttendance(dateFilter = '') {
   const qs = dateFilter ? `?date=${encodeURIComponent(dateFilter)}` : '';
-  const data = await api(`/api/tenant/attendance${qs}`);
+  const [data, empRes] = await Promise.all([
+    api(`/api/tenant/attendance${qs}`),
+    api('/api/tenant/employees').catch(() => ({ employees: cachedEmployees || [] })),
+  ]);
+  const emps = empRes.employees || [];
+  cachedEmployees = emps;
+  if ($('mEmpId') && $('mEmpId').tagName === 'SELECT') {
+    const prev = $('mEmpId').value;
+    $('mEmpId').innerHTML = emps.length
+      ? emps.map((e) => `<option value="${esc(e.employeeId)}">${esc(e.employeeId)} — ${esc(e.name)}</option>`).join('')
+      : `<option value="">No employees enrolled</option>`;
+    if (prev && emps.some((e) => e.employeeId === prev)) $('mEmpId').value = prev;
+  }
   $('attBody').innerHTML = data.attendance.length
     ? data.attendance
         .map(
@@ -1154,11 +1166,13 @@ $('attClearBtn').onclick = () => {
 };
 
 $('saveManualBtn').onclick = async () => {
+  const empId = $('mEmpId').value.trim();
+  if (!empId) return showMsg($('attMsg'), 'Please select an employee first.', true);
   try {
     await api('/api/tenant/attendance/manual', {
       method: 'POST',
       body: JSON.stringify({
-        employeeId: $('mEmpId').value.trim(),
+        employeeId: empId,
         date: $('mDate').value,
         status: $('mStatus').value,
         inTime: $('mIn').value.trim(),
@@ -1166,7 +1180,7 @@ $('saveManualBtn').onclick = async () => {
         remarks: $('mRem').value.trim(),
       }),
     });
-    showMsg($('attMsg'), 'Attendance record saved.');
+    showMsg($('attMsg'), `Attendance saved for ${empId}.`);
     loadAttendance();
   } catch (e) {
     showMsg($('attMsg'), e.message, true);
