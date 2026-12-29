@@ -247,6 +247,7 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
     if (view === 'attendance') loadAttendance();
     if (view === 'att-report') loadAttendanceReport();
     if (view === 'leaves') loadLeaves();
+    if (view === 'mobile-apps') renderBanners();
     if (view === 'settings') loadSettings();
     if (view === 'plan') renderPlan();
   };
@@ -550,9 +551,170 @@ async function loadCloudBranding() {
   } catch {}
 }
 
+function drawDashBarChart(canvas, daysData) {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 420;
+  const h = 190;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const c = canvas.getContext('2d');
+  c.scale(dpr, dpr);
+  c.clearRect(0, 0, w, h);
+
+  const padL = 28, padR = 12, padT = 18, padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const maxVal = Math.max(1, ...daysData.map((d) => d.present + d.late + d.absent));
+
+  // Grid lines
+  c.strokeStyle = '#e2e8f0';
+  c.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (plotH * i) / 4;
+    c.beginPath(); c.moveTo(padL, y); c.lineTo(w - padR, y); c.stroke();
+  }
+
+  const slot = plotW / Math.max(1, daysData.length);
+  const bw = Math.min(26, slot * 0.56);
+
+  daysData.forEach((d, idx) => {
+    const cx = padL + slot * idx + slot / 2;
+    const x = cx - bw / 2;
+    let yCursor = padT + plotH;
+
+    const seg = (val, color) => {
+      if (!val) return;
+      const sh = (val / maxVal) * plotH;
+      c.fillStyle = color;
+      c.fillRect(x, yCursor - sh, bw, sh);
+      yCursor -= sh;
+    };
+    seg(d.present, '#16a34a');
+    seg(d.late, '#f59e0b');
+    seg(d.absent, '#dc2626');
+
+    c.fillStyle = '#475569';
+    c.font = '600 10px system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.fillText(d.label, cx, h - 14);
+  });
+
+  // Legend
+  const lg = [['#16a34a', 'Present'], ['#f59e0b', 'Late/Half CL'], ['#dc2626', 'Absent']];
+  let lx = padL;
+  c.font = '600 10px system-ui, sans-serif';
+  c.textAlign = 'left';
+  lg.forEach(([col, txt]) => {
+    c.fillStyle = col; c.fillRect(lx, 4, 8, 8);
+    c.fillStyle = '#334155'; c.fillText(txt, lx + 12, 12);
+    lx += c.measureText(txt).width + 26;
+  });
+}
+
+function drawDashDonutChart(canvas, present, late, absent, unmarked) {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 360;
+  const h = 190;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const c = canvas.getContext('2d');
+  c.scale(dpr, dpr);
+  c.clearRect(0, 0, w, h);
+
+  const total = Math.max(1, present + late + absent + unmarked);
+  const slices = [
+    { label: 'Present', val: present, color: '#16a34a' },
+    { label: 'Late/Half CL', val: late, color: '#f59e0b' },
+    { label: 'Absent', val: absent, color: '#dc2626' },
+    { label: 'Not Marked', val: unmarked, color: '#cbd5e1' },
+  ];
+  const cx = Math.min(100, w * 0.3);
+  const cy = h / 2;
+  const r = 64;
+  let ang = -Math.PI / 2;
+  slices.forEach((s) => {
+    if (!s.val) return;
+    const sweep = (s.val / total) * Math.PI * 2;
+    c.beginPath();
+    c.arc(cx, cy, r, ang, ang + sweep);
+    c.lineWidth = 22;
+    c.strokeStyle = s.color;
+    c.stroke();
+    ang += sweep;
+  });
+  c.fillStyle = '#0f172a';
+  c.font = '800 20px system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(`${Math.round(((present + late) / total) * 100)}%`, cx, cy - 6);
+  c.fillStyle = '#64748b';
+  c.font = '600 10px system-ui, sans-serif';
+  c.fillText('Attended', cx, cy + 12);
+
+  // Legend right side
+  const lx = cx + r + 32;
+  let ly = cy - 42;
+  c.textAlign = 'left';
+  slices.forEach((s) => {
+    c.fillStyle = s.color; c.fillRect(lx, ly - 5, 10, 10);
+    c.fillStyle = '#0f172a'; c.font = '600 12px system-ui, sans-serif';
+    c.fillText(`${s.label}: ${s.val}`, lx + 16, ly);
+    ly += 26;
+  });
+}
+
+let cachedDashAtt = [];
+let cachedDashEmps = [];
+let dashTodayIso = '';
+
+function renderDashAttendance(targetDate) {
+  const dayRows = cachedDashAtt.filter((a) => String(a.date).slice(0, 10) === targetDate);
+  const photoMap = new Map(cachedDashEmps.map((e) => [e.employeeId, e.photo || './icon-192.png']));
+
+  const present = dayRows.filter((a) => a.status === 'Present' && !(Number(a.late_minutes || 0) > 0)).length;
+  const late = dayRows.filter((a) => a.status === 'Half CL' || a.status === 'Pending approval' || Number(a.late_minutes || 0) > 0).length;
+  const absent = dayRows.filter((a) => a.status === 'Absent').length;
+  const unmarked = Math.max(0, cachedDashEmps.length - dayRows.length);
+
+  drawDashDonutChart($('dashDonutChart'), present, late, absent, unmarked);
+
+  if ($('dashAttBody')) {
+    $('dashAttBody').innerHTML = dayRows.length
+      ? dayRows
+          .map(
+            (a) => `<tr>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <img src="${esc(photoMap.get(String(a.employee_id)) || './icon-192.png')}" alt="Photo" style="width:30px;height:30px;border-radius:999px;object-fit:cover;border:1px solid var(--line)" />
+                  <div><strong>${esc(a.employee_name || a.employee_id)}</strong><br/><span class="muted">${esc(a.employee_id)}</span></div>
+                </div>
+              </td>
+              <td>${esc(a.in_time ? fmtTimeIST(a.in_time, true) : '—')}</td>
+              <td>${esc(a.out_time ? fmtTimeIST(a.out_time, true) : '—')}</td>
+              <td>${Number(a.late_minutes || 0) > 0 ? `<span class="badge b-warn">${a.late_minutes}m</span>` : '0'}</td>
+              <td><span class="badge ${a.status === 'Present' ? 'b-ok' : a.status === 'Absent' ? 'b-bad' : 'b-warn'}">${esc(a.status)}</span></td>
+              <td class="muted">${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}</td>
+            </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="6" class="muted" style="text-align:center">No attendance records for ${esc(fmtDateIN(targetDate))}.</td></tr>`;
+  }
+}
+
 async function loadDashboard() {
-  const data = await api('/api/tenant/dashboard');
+  const [data, attRes, empRes] = await Promise.all([
+    api('/api/tenant/dashboard'),
+    api('/api/tenant/attendance').catch(() => ({ attendance: [] })),
+    api('/api/tenant/employees').catch(() => ({ employees: [] })),
+  ]);
   tenant = data.tenant;
+  dashTodayIso = data.date || new Date().toISOString().slice(0, 10);
+  cachedDashAtt = attRes.attendance || [];
+  cachedDashEmps = empRes.employees || [];
+  cachedEmployees = cachedDashEmps;
+
   renderBanners();
   loadCloudBranding();
   const s = data.stats;
@@ -565,6 +727,39 @@ async function loadDashboard() {
     ['Plan Remaining', `${tenant.remainingDays ?? '—'} days`],
   ];
   $('dashStats').innerHTML = items.map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+
+  // Build 7-day trend data
+  const daysData = [];
+  const baseDate = new Date(`${dashTodayIso}T12:00:00Z`);
+  for (let i = 6; i >= 0; i--) {
+    const dt = new Date(baseDate.getTime() - i * 86400000);
+    const iso = dt.toISOString().slice(0, 10);
+    const rows = cachedDashAtt.filter((a) => String(a.date).slice(0, 10) === iso);
+    daysData.push({
+      label: `${iso.slice(8, 10)}/${iso.slice(5, 7)}`,
+      present: rows.filter((a) => a.status === 'Present' && !(Number(a.late_minutes || 0) > 0)).length,
+      late: rows.filter((a) => a.status === 'Half CL' || a.status === 'Pending approval' || Number(a.late_minutes || 0) > 0).length,
+      absent: rows.filter((a) => a.status === 'Absent').length,
+    });
+  }
+  drawDashBarChart($('dashBarChart'), daysData);
+
+  if ($('dashAttDate')) {
+    if (!$('dashAttDate').value) $('dashAttDate').value = dashTodayIso;
+    renderDashAttendance($('dashAttDate').value);
+    $('dashAttDate').onchange = () => renderDashAttendance($('dashAttDate').value);
+  } else {
+    renderDashAttendance(dashTodayIso);
+  }
+  if ($('dashAttTodayBtn')) {
+    $('dashAttTodayBtn').onclick = () => {
+      $('dashAttDate').value = dashTodayIso;
+      renderDashAttendance(dashTodayIso);
+    };
+  }
+  if ($('dashRefreshBtn')) {
+    $('dashRefreshBtn').onclick = () => loadDashboard();
+  }
 }
 
 function formatWhatsAppNumber(mobile) {

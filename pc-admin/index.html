@@ -100,6 +100,7 @@
       <button class="nav-btn" data-view="attendance">🕒 Attendance Logs</button>
       <button class="nav-btn" data-view="att-report">📋 Attendance Report</button>
       <button class="nav-btn" data-view="leaves">📝 CL &amp; Leave Report</button>
+      <button class="nav-btn" data-view="mobile-apps">📱 Mobile Apps &amp; QR</button>
       <button class="nav-btn" data-view="settings">⚙️ Settings &amp; Export</button>
       <button class="nav-btn" data-view="plan">💳 Plan &amp; Features</button>
       <div style="margin-top:auto;padding-top:14px;border-top:1px solid #1e293b">
@@ -123,6 +124,7 @@
         <button class="nav-btn" data-view="attendance">🕒 Attendance</button>
         <button class="nav-btn" data-view="att-report">📋 Att. Report</button>
         <button class="nav-btn" data-view="leaves">📝 CL Report</button>
+        <button class="nav-btn" data-view="mobile-apps">📱 Apps &amp; QR</button>
         <button class="nav-btn" data-view="settings">⚙️ Settings</button>
         <button class="nav-btn" data-view="plan">💳 Plan</button>
         <button id="menuSwitchTopBtn" class="btn-ghost btn-sm" type="button" style="margin-left:auto">⇄ Sidebar
@@ -135,10 +137,38 @@
 
       <section id="view-dashboard">
         <div id="dashStats" class="stats"></div>
+        <div class="grid-2" style="margin-bottom:16px">
+          <div class="card" style="margin:0">
+            <h3>📈 Last 7 Days Attendance Trend</h3>
+            <canvas id="dashBarChart" height="190" style="width:100%;display:block"></canvas>
+          </div>
+          <div class="card" style="margin:0">
+            <h3>🍩 Selected Date Breakdown</h3>
+            <canvas id="dashDonutChart" height="190" style="width:100%;display:block"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+            <h3 style="margin:0">🟢 Live &amp; Date-Wise Attendance</h3>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="dashAttDate" type="date" style="width:auto" />
+              <button id="dashAttTodayBtn" class="btn-ghost btn-sm" type="button">Today</button>
+              <button id="dashRefreshBtn" class="btn-pri btn-sm" type="button">↻ Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Employee</th><th>In Time (IST)</th><th>Out Time (IST)</th><th>Late</th><th>Status</th><th>Zone / Location</th></tr></thead>
+              <tbody id="dashAttBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-mobile-apps" class="hidden">
         <div class="card">
           <h3>📱 Mobile App Connection Details</h3>
-          <p class="muted">Share this Organization Code with your staff so they can sign in on the Employee GPS App or
-            Mobile Admin App.</p>
+          <p class="muted">Share this Organization Code or scan the QR codes below so staff and admins can install &amp; sign in on mobile.</p>
           <div class="grid-3">
             <div><span class="muted">Organization Code</span>
               <div style="font-size:20px;font-weight:800" id="infoCode">—</div>
@@ -155,7 +185,7 @@
             <div style="border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;background:#f8fafc">
               <strong style="font-size:14px">🛡️ Admin Mobile Monitor App QR</strong>
               <div class="muted" style="margin:4px 0 8px">Scan to install &amp; monitor daily In/Out, date-wise reports &amp; notifications</div>
-              <img id="dashAdminQr" alt="Admin App QR" style="width:150px;height:150px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px" />
+              <img id="dashAdminQr" alt="Admin App QR" style="width:160px;height:160px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px" />
               <div style="margin-top:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
                 <a href="../admin-app/" target="_blank"><button class="btn-pri btn-sm" type="button">Open Admin App</button></a>
                 <button id="shareAdminQrBtn" class="btn-ok btn-sm" type="button">💬 Share</button>
@@ -164,7 +194,7 @@
             <div style="border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;background:#f8fafc">
               <strong style="font-size:14px">📍 Employee GPS Attendance App QR</strong>
               <div class="muted" style="margin:4px 0 8px">Scan to install &amp; mark GPS attendance</div>
-              <img id="dashEmpQr" alt="Employee App QR" style="width:150px;height:150px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px" />
+              <img id="dashEmpQr" alt="Employee App QR" style="width:160px;height:160px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px" />
               <div style="margin-top:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
                 <a href="../employee-app/" target="_blank"><button class="btn-pri btn-sm" type="button">Open Employee App</button></a>
                 <button id="shareEmpQrBtn" class="btn-ok btn-sm" type="button">💬 Share</button>
