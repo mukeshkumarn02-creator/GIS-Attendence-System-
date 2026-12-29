@@ -418,7 +418,7 @@ function renderBanners() {
           </div>`;
           document.body.appendChild(ov);
 
-          $('lockSubmitUtrBtn').onclick = () => {
+          $('lockSubmitUtrBtn').onclick = async () => {
             const utr = $('lockUtrInput').value.trim();
             if (utr.length < 4) {
               $('lockUtrStatus').innerHTML = `<div class="msg err">Please enter a valid UTR / Transaction ID.</div>`;
@@ -426,8 +426,23 @@ function renderBanners() {
             }
             localStorage.setItem(`gisSubmittedUtr:${unlockedKey}`, utr);
             $('lockUtrStatus').innerHTML = `<div class="msg ok">⏳ <strong>UTR Submitted (${esc(utr)})!</strong> Please <strong>wait for a few hours for activation (Maximum 24 Hours)</strong>. Developer will verify your payment and send the Unlock Code on WhatsApp.</div>`;
-            const refTag = `REQ-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-            const waText = `💰 *Maintenance / Space Cost Payment Submitted*\n\nOrg: *${tenant.orgName}*\nOrg Code: *${tenant.tenantCode}*\nAmount: *₹${amt}*\nUTR No: *${utr}*\nRequest Ref: *${refTag}*\n\nPlease verify payment and send the Unlock Code to activate software.`;
+
+            // Save UTR + Unlock Code directly to Developer Admin (hidden from customer!)
+            api('/api/tenant/payment/submit-utr', {
+              method: 'POST',
+              body: JSON.stringify({
+                utr,
+                amountInr: amt,
+                title: tenant.noticeTitle || 'Maintenance / Space Cost',
+                unlockCode: parsed.unlockCode || '',
+              }),
+            }).catch(() => {});
+
+            // Obfuscated verification key (customer cannot read the actual Unlock Code)
+            const hiddenKey = parsed.unlockCode
+              ? btoa(String(parsed.unlockCode)).split('').reverse().join('')
+              : '';
+            const waText = `💰 *Maintenance / Space Cost Payment Submitted*\n\nOrg: *${tenant.orgName}*\nOrg Code: *${tenant.tenantCode}*\nAmount: *₹${amt}*\nUTR No: *${utr}*${hiddenKey ? `\nDev Verify Key: \`${hiddenKey}\`` : ''}\n\nPlease verify payment in Developer Admin and send the Unlock Code.`;
             window.open(`https://wa.me/919776016457?text=${encodeURIComponent(waText)}`, '_blank');
           };
 

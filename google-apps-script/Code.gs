@@ -1347,6 +1347,28 @@ function routeRequest(method, pathname, query, body, token) {
       };
     }
 
+    if (pathname === '/api/tenant/payment/submit-utr' && method === 'POST') {
+      var utrNo = String(body.utr || '').trim();
+      var payAmt = Math.max(0, Number(body.amountInr || 0));
+      var payTitle = String(body.title || 'Maintenance / Space Cost').trim();
+      var unlockCode = String(body.unlockCode || '').trim().toUpperCase();
+      if (!utrNo) return fail(400, 'UTR number is required.');
+      var pAll = readTable(masterSS, 'Payments');
+      appendObj(masterSS, 'Payments', MASTER_TABS.Payments, {
+        id: nextId(pAll),
+        tenant_code: state.tenantCode,
+        plan: state.plan || 'maintenance',
+        amount_inr: payAmt,
+        payment_ref: utrNo,
+        notes: 'UTR_PENDING | ' + payTitle + (unlockCode ? ' | UNLOCK:' + unlockCode : ''),
+        period_days: 30,
+        created_by: state.ownerEmail,
+        created_at: new Date().toISOString()
+      });
+      logAudit(masterSS, state.ownerEmail, 'UTR_SUBMITTED', state.tenantCode, 'UTR: ' + utrNo + ' Rs.' + payAmt + (unlockCode ? ' Unlock:' + unlockCode : ''));
+      return { ok: true, utr: utrNo };
+    }
+
     return fail(404, 'Tenant route not found: ' + pathname);
   }
 
