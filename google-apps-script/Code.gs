@@ -216,7 +216,9 @@ function getTokenSecret() {
 }
 
 function signToken(payload) {
-  var exp = Date.now() + 7 * 86400000;
+  // Employee & Admin Monitor stay logged in on their bound phone until explicit Logout or Device Reset
+  var ttlMs = (payload.role === 'employee' || payload.role === 'sub_admin') ? 3650 * 86400000 : 30 * 86400000;
+  var exp = Date.now() + ttlMs;
   var data = Object.assign({}, payload, { exp: exp });
   var b64 = Utilities.base64EncodeWebSafe(JSON.stringify(data));
   var sig = Utilities.base64EncodeWebSafe(
@@ -906,31 +908,31 @@ function routeRequest(method, pathname, query, body, token) {
       return fail(401, 'Invalid Employee ID or PIN.');
     }
 
-    if (forAdmin) {
-      var isRoleAdmin = /^(admin|principal|head|owner|manager)$/i.test(String(emp.role || ''));
-      var adminOn = emp.admin_enabled === true || Number(emp.admin_enabled) === 1;
-      if (!adminOn && !isRoleAdmin) return fail(403, 'This employee does not have Admin Monitor access.');
-      return {
-        ok: true,
-        token: signToken({ role: 'sub_admin', tenantCode: code, employeeId: emp.employee_id, name: emp.name }),
-        employee: sanitizeEmployee(emp),
-        tenant: st
-      };
-    }
-
     var settings = readSettings(tSS);
     if (settings.deviceLockEnabled !== 'false' && st.features.deviceLock !== false && deviceId) {
       if (emp.device_id && String(emp.device_id) !== deviceId) {
-        return fail(403, 'DEVICE_LOCKED', 'This Employee ID is bound to another phone. Ask Admin to reset device.');
+        return fail(403, 'DEVICE_LOCKED', 'This ID is locked to another mobile device. Ask Admin to Reset Device.');
       }
       var other = emps.find(function (x) { return String(x.device_id) === deviceId && String(x.employee_id).toUpperCase() !== empId; });
-      if (other) return fail(403, 'DEVICE_ASSIGNED', 'This phone is already bound to ' + other.employee_id + '.');
+      if (other) return fail(403, 'DEVICE_ASSIGNED', 'This mobile device is already bound to ' + other.employee_id + '.');
       if (!emp.device_id) {
         emp.device_id = deviceId;
         emp.first_login = new Date().toISOString();
         emp.updated_at = emp.first_login;
         updateRowObj(tSS, 'Employees', TENANT_TABS.Employees, emp._rowIndex, emp);
       }
+    }
+
+    if (forAdmin) {
+      var isRoleAdmin = /^(admin|principal|head|owner|manager)$/i.test(String(emp.role || ''));
+      var adminOn = emp.admin_enabled === true || Number(emp.admin_enabled) === 1;
+      if (!adminOn && !isRoleAdmin) return fail(403, 'This employee does not have Admin Monitor access.');
+      return {
+        ok: true,
+        token: signToken({ role: 'sub_admin', tenantCode: code, employeeId: emp.employee_id, deviceId: deviceId, name: emp.name }),
+        employee: sanitizeEmployee(emp),
+        tenant: st
+      };
     }
 
     return {
@@ -965,6 +967,18 @@ function routeRequest(method, pathname, query, body, token) {
     if (!tenantRow) return fail(404, 'Organization not found.');
     var state = computeTenantState(tenantRow);
     var tenantSS = getTenantSS(tenantRow);
+    if (auth.role === 'sub_admin' && auth.deviceId) {
+      var subEmp = readTable(tenantSS, 'Employees').find(function (x) { return String(x.employee_id) === String(auth.employeeId); });
+      var tSet = readSettings(tenantSS);
+      if (!subEmp || String(subEmp.status).toLowerCase() !== 'active') {
+        return fail(401, 'Account disabled or removed.');
+      }
+      if (tSet.deviceLockEnabled !== 'false' && state.features.deviceLock !== false) {
+        if (!subEmp.device_id || String(subEmp.device_id) !== String(auth.deviceId)) {
+          return fail(401, 'DEVICE_RESET', 'This device binding was reset or moved to another phone. Please sign in again.');
+        }
+      }
+    }
 
     if (pathname === '/api/tenant/me' && method === 'GET') {
       return { ok: true, tenant: state };

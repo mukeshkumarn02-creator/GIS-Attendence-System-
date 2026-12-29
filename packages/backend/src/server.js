@@ -505,6 +505,37 @@ async function handleRequest(req, res) {
         return sendJson(res, 401, { ok: false, error: 'Invalid Employee ID or PIN.' });
       }
 
+      // Device binding (1 phone = 1 ID) for BOTH Employee/Student App AND Admin Monitor App
+      const settings = getTenantSettings(tenantDb);
+      const deviceLockOn = settings.deviceLockEnabled !== 'false' && state.features.deviceLock !== false;
+      if (deviceLockOn && deviceId) {
+        if (emp.device_id && emp.device_id !== deviceId) {
+          return sendJson(res, 403, {
+            ok: false,
+            error: 'DEVICE_LOCKED',
+            message: 'This ID is bound to another mobile device. Ask your Admin to reset device binding.',
+          });
+        }
+        const otherHolder = tenantDb
+          .prepare('SELECT employee_id FROM employees WHERE device_id = ? AND employee_id != ?')
+          .get(deviceId, employeeId);
+        if (otherHolder) {
+          return sendJson(res, 403, {
+            ok: false,
+            error: 'DEVICE_ASSIGNED',
+            message: `This device is already bound to ${otherHolder.employee_id}.`,
+          });
+        }
+        if (!emp.device_id) {
+          const nowIso = new Date().toISOString();
+          tenantDb
+            .prepare('UPDATE employees SET device_id = ?, first_login = ?, updated_at = ? WHERE employee_id = ?')
+            .run(deviceId, nowIso, nowIso, employeeId);
+          emp.device_id = deviceId;
+          emp.first_login = nowIso;
+        }
+      }
+
       if (forAdminApp) {
         const isRoleAdmin = /^(admin|principal|head|owner|manager)$/i.test(emp.role);
         if (!emp.admin_enabled && !isRoleAdmin) {
@@ -518,12 +549,14 @@ async function handleRequest(req, res) {
             role: 'sub_admin',
             tenantCode,
             employeeId: emp.employee_id,
+            deviceId,
             name: emp.name,
             permissions: safeJsonParse(emp.admin_permissions, ['*']),
           },
-          TOKEN_SECRET
+          TOKEN_SECRET,
+          60 * 60 * 24 * 3650
         );
-        logTenantAudit(tenantDb, emp.employee_id, 'ADMIN_APP_LOGIN', 'Mobile admin login');
+        logTenantAudit(tenantDb, emp.employee_id, 'ADMIN_APP_LOGIN', deviceId || 'mobile');
         return sendJson(res, 200, {
           ok: true,
           token,
@@ -532,40 +565,10 @@ async function handleRequest(req, res) {
         });
       }
 
-      // Device binding (1 phone = 1 employee) for Employee App
-      const settings = getTenantSettings(tenantDb);
-      const deviceLockOn = settings.deviceLockEnabled !== 'false' && state.features.deviceLock !== false;
-      if (deviceLockOn && deviceId) {
-        if (emp.device_id && emp.device_id !== deviceId) {
-          return sendJson(res, 403, {
-            ok: false,
-            error: 'DEVICE_LOCKED',
-            message: 'This Employee ID is bound to another device. Ask your Admin to reset device binding.',
-          });
-        }
-        const otherHolder = tenantDb
-          .prepare('SELECT employee_id FROM employees WHERE device_id = ? AND employee_id != ?')
-          .get(deviceId, employeeId);
-        if (otherHolder) {
-          return sendJson(res, 403, {
-            ok: false,
-            error: 'DEVICE_ASSIGNED',
-            message: `This device is already bound to employee ${otherHolder.employee_id}.`,
-          });
-        }
-        if (!emp.device_id) {
-          const nowIso = new Date().toISOString();
-          tenantDb
-            .prepare('UPDATE employees SET device_id = ?, first_login = ?, updated_at = ? WHERE employee_id = ?')
-            .run(deviceId, nowIso, nowIso, employeeId);
-          emp.device_id = deviceId;
-          emp.first_login = nowIso;
-        }
-      }
-
       const token = signToken(
         { role: 'employee', tenantCode, employeeId: emp.employee_id, deviceId, name: emp.name },
-        TOKEN_SECRET
+        TOKEN_SECRET,
+        60 * 60 * 24 * 3650
       );
       logTenantAudit(tenantDb, emp.employee_id, 'EMPLOYEE_LOGIN', deviceId || 'web');
       return sendJson(res, 200, {

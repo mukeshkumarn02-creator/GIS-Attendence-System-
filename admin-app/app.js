@@ -1,5 +1,10 @@
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('gisAdminAppToken') || '';
+let deviceId = localStorage.getItem('gisAdminDeviceId') || '';
+if (!deviceId) {
+  deviceId = `ADM-${Date.now()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+  localStorage.setItem('gisAdminDeviceId', deviceId);
+}
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,6 +42,7 @@ $('loginBtn').onclick = async () => {
         tenantCode: $('orgCode').value.trim().toUpperCase(),
         employeeId: $('empId').value.trim().toUpperCase(),
         pin: $('pin').value,
+        deviceId,
         adminApp: true,
       }),
     });
@@ -157,7 +163,10 @@ async function loadAll() {
       };
     }
   } catch (e) {
-    $('logoutBtn').click();
+    if (e.status === 401 || e.status === 403) {
+      $('logoutBtn').click();
+      $('loginMsg').innerHTML = `<div class="msg">${esc(e.message)}</div>`;
+    }
   }
 }
 
