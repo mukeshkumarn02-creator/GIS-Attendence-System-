@@ -189,9 +189,10 @@ $('logoutBtn').onclick = logout;
 
 document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.onclick = () => {
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
     const view = btn.dataset.view;
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === view);
+    });
     document.querySelectorAll('main > section').forEach((s) => s.classList.add('hidden'));
     $(`view-${view}`).classList.remove('hidden');
     if (view === 'dashboard') loadDashboard();
