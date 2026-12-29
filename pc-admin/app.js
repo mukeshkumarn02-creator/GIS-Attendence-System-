@@ -315,6 +315,88 @@ function renderBanners() {
           Notification.requestPermission().catch(() => {});
         }
       }
+
+      // Unclosable Full-Screen Payment Lock Popup (until UTR verified + Developer Unlock Code entered)
+      const unlockedKey = `gisUnlocked:${parsed.sentAt || parsed.unlockCode || ''}`;
+      const existingOverlay = $('gisPayLockOverlay');
+      if (parsed.lockPopup && localStorage.getItem(unlockedKey) !== 'true') {
+        if (!existingOverlay) {
+          const ov = document.createElement('div');
+          ov.id = 'gisPayLockOverlay';
+          ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.92);display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto;';
+          const prevUtr = localStorage.getItem(`gisSubmittedUtr:${unlockedKey}`) || '';
+          ov.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:18px;padding:24px;width:min(540px,100%);box-shadow:0 24px 60px rgba(0,0,0,.5);border:3px solid #f59e0b">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+              <h2 style="margin:0;font-size:19px;color:#0f172a">🔒 ${esc(tenant.noticeTitle || 'Payment Required')}</h2>
+              ${amt > 0 ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:4px 12px;border-radius:999px;font-size:15px;font-weight:800">₹${amt.toLocaleString('en-IN')}</span>` : ''}
+            </div>
+            <p style="margin:10px 0 12px;font-size:13px;line-height:1.5;color:#334155">${esc(parsed.message || '')}</p>
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-bottom:14px">
+              <div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:6px">
+                <img src="${qrImg}" alt="UPI QR" style="display:block;width:140px;height:140px" />
+              </div>
+              <div style="flex:1;min-width:180px;font-size:13px;line-height:1.7">
+                <div><strong>UPI ID:</strong> <code>${esc(upiId)}</code></div>
+                <div><strong>Amount:</strong> ₹${amt.toLocaleString('en-IN')}</div>
+                <div><strong>Org:</strong> ${esc(tenant.orgName)} (${esc(tenant.tenantCode)})</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                  <a href="${upiLink}"><button class="btn-pri btn-sm" type="button">Pay via UPI App</button></a>
+                  <button class="btn-ghost btn-sm" type="button" onclick="navigator.clipboard?.writeText('${esc(upiId)}');alert('UPI ID copied: ${esc(upiId)}')">Copy UPI</button>
+                </div>
+              </div>
+            </div>
+            <div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-bottom:12px">
+              <label style="margin:0 0 4px">Step 1: Enter Payment UTR / Transaction ID</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input id="lockUtrInput" placeholder="e.g. 436289123456" value="${esc(prevUtr)}" style="flex:1;min-width:180px" />
+                <button id="lockSubmitUtrBtn" class="btn-ok" type="button">Submit UTR &amp; WhatsApp Developer</button>
+              </div>
+              <div id="lockUtrStatus" style="margin-top:8px">${prevUtr ? `<div class="msg ok">⏳ <strong>UTR Submitted (${esc(prevUtr)})!</strong> Wait for a few hours for activation (<strong>within 24 Hours</strong>). Developer will verify and send your Unlock Code on WhatsApp.</div>` : ''}</div>
+            </div>
+            <div style="border-top:1px solid #e2e8f0;padding-top:12px">
+              <label style="margin:0 0 4px">Step 2: Enter Unlock Code (Received from Developer)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input id="lockUnlockInput" placeholder="e.g. PAY-XXXXXX" style="flex:1;min-width:180px;text-transform:uppercase;font-weight:700" />
+                <button id="lockUnlockBtn" class="btn-pri" type="button">🔓 Verify &amp; Unlock Software</button>
+              </div>
+              <div id="lockUnlockMsg"></div>
+            </div>
+            <div style="margin-top:14px;padding-top:8px;border-top:1px solid #cbd5e1;text-align:center;font-size:10px;color:#64748b">Powered by SoumyaInfotech | Support: 9776016457 | www.stardot.co.in</div>
+          </div>`;
+          document.body.appendChild(ov);
+
+          $('lockSubmitUtrBtn').onclick = () => {
+            const utr = $('lockUtrInput').value.trim();
+            if (utr.length < 4) {
+              $('lockUtrStatus').innerHTML = `<div class="msg err">Please enter a valid UTR / Transaction ID.</div>`;
+              return;
+            }
+            localStorage.setItem(`gisSubmittedUtr:${unlockedKey}`, utr);
+            $('lockUtrStatus').innerHTML = `<div class="msg ok">⏳ <strong>UTR Submitted (${esc(utr)})!</strong> Please <strong>wait for a few hours for activation (Maximum 24 Hours)</strong>. Developer will verify your payment and send the Unlock Code on WhatsApp.</div>`;
+            const refTag = `REQ-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+            const waText = `💰 *Maintenance / Space Cost Payment Submitted*\n\nOrg: *${tenant.orgName}*\nOrg Code: *${tenant.tenantCode}*\nAmount: *₹${amt}*\nUTR No: *${utr}*\nRequest Ref: *${refTag}*\n\nPlease verify payment and send the Unlock Code to activate software.`;
+            window.open(`https://wa.me/919776016457?text=${encodeURIComponent(waText)}`, '_blank');
+          };
+
+          $('lockUnlockBtn').onclick = () => {
+            const entered = $('lockUnlockInput').value.trim().toUpperCase();
+            const expected = String(parsed.unlockCode || '').trim().toUpperCase();
+            if (!entered || (expected && entered !== expected)) {
+              $('lockUnlockMsg').innerHTML = `<div class="msg err">❌ Invalid Unlock Code. Please check the code sent by Developer.</div>`;
+              return;
+            }
+            localStorage.setItem(unlockedKey, 'true');
+            ov.remove();
+            nb.classList.add('hidden');
+            alert('✅ Software unlocked! Thank you for your payment.');
+          };
+        }
+      } else if (existingOverlay) {
+        existingOverlay.remove();
+      }
+      if (localStorage.getItem(unlockedKey) === 'true') {
+        nb.classList.add('hidden');
+      }
     } else {
       nb.innerHTML = `<div><strong>📢 ${esc(tenant.noticeTitle || 'Notice')}:</strong> ${esc(tenant.noticeMessage)}</div>`;
     }
