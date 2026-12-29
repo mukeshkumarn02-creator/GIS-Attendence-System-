@@ -35,6 +35,10 @@ button { cursor:pointer; border:none; border-radius:10px; padding:10px 14px; fon
 .btn-ghost { background:#e2e8f0; color:#1e293b; }
 .btn-sm { padding:6px 10px; font-size:12px; border-radius:8px; }
 .layout { display:grid; grid-template-columns:250px 1fr; min-height:100vh; }
+.layout.mode-sidebar .h-nav { display:none; }
+.layout.mode-horizontal { grid-template-columns:1fr; }
+.layout.mode-horizontal aside { display:none; }
+.layout.mode-horizontal .h-nav { display:flex; }
 aside { background:var(--side); color:#e2e8f0; padding:18px; display:flex; flex-direction:column; gap:6px; }
 .brand { padding-bottom:14px; border-bottom:1px solid #1e293b; margin-bottom:8px; }
 .brand h2 { margin:0; font-size:16px; color:#fff; }

@@ -186,6 +186,24 @@ function logout() {
 }
 
 $('logoutBtn').onclick = logout;
+if ($('logoutTopBtn')) $('logoutTopBtn').onclick = logout;
+
+function applyMenuLayout(mode) {
+  const layout = $('appView');
+  if (!layout) return;
+  const chosen = mode === 'horizontal' ? 'horizontal' : 'sidebar';
+  layout.classList.toggle('mode-sidebar', chosen === 'sidebar');
+  layout.classList.toggle('mode-horizontal', chosen === 'horizontal');
+  localStorage.setItem('gisMenuLayout', chosen);
+}
+
+applyMenuLayout(localStorage.getItem('gisMenuLayout') || 'sidebar');
+if ($('menuSwitchSideBtn')) {
+  $('menuSwitchSideBtn').onclick = () => applyMenuLayout('horizontal');
+}
+if ($('menuSwitchTopBtn')) {
+  $('menuSwitchTopBtn').onclick = () => applyMenuLayout('sidebar');
+}
 
 document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.onclick = () => {
