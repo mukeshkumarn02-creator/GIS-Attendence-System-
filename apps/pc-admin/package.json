@@ -1,0 +1,20 @@
+{
+  "name": "@gis-attendance/pc-admin",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.gisattendance.pc.admin",
+    "productName": "GIS Attendance Management",
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis"] }
+  }
+}

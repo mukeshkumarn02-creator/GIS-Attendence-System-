@@ -1,0 +1,11 @@
+{
+  "name": "@gis-attendance/backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency multi-tenant GIS Attendance backend using Node built-in sqlite (DB-per-tenant).",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/api.test.js"
+  }
+}

@@ -1,0 +1,216 @@
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('gisEmpToken') || '';
+let deviceId = localStorage.getItem('gisEmpDeviceId') || '';
+if (!deviceId) {
+  deviceId = `DEV-${Date.now()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+  localStorage.setItem('gisEmpDeviceId', deviceId);
+}
+let state = { zones: [], lastPos: null };
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function showMsg(el, text, isErr = false) {
+  el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
+}
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { ...opts, headers });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || 'Request failed');
+  return data;
+}
+
+$('loginBtn').onclick = async () => {
+  try {
+    const data = await api('/api/auth/employee/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        tenantCode: $('orgCode').value.trim().toUpperCase(),
+        employeeId: $('empId').value.trim().toUpperCase(),
+        pin: $('empPin').value,
+        deviceId,
+      }),
+    });
+    token = data.token;
+    localStorage.setItem('gisEmpToken', token);
+    enterDash();
+  } catch (e) {
+    showMsg($('loginMsg'), e.message, true);
+  }
+};
+
+$('logoutBtn').onclick = () => {
+  token = '';
+  localStorage.removeItem('gisEmpToken');
+  $('dashView').classList.add('hidden');
+  $('loginCard').classList.remove('hidden');
+};
+
+function drawRadar(zone, pos) {
+  const canvas = $('radarCanvas');
+  const width = canvas.clientWidth || 380;
+  const height = 220;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const c = canvas.getContext('2d');
+  c.scale(dpr, dpr);
+  c.fillStyle = '#f1f7fc';
+  c.fillRect(0, 0, width, height);
+  c.strokeStyle = '#dfe9f2';
+  for (let x = 0; x < width; x += 28) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, height); c.stroke(); }
+  for (let y = 0; y < height; y += 28) { c.beginPath(); c.moveTo(0, y); c.lineTo(width, y); c.stroke(); }
+  if (!zone || !pos) {
+    c.fillStyle = '#64748b';
+    c.font = '600 13px system-ui';
+    c.textAlign = 'center';
+    c.fillText(zone ? 'Tap Refresh GPS to plot your position' : 'No office GPS zone configured', width / 2, height / 2);
+    return;
+  }
+  const rad = Math.PI / 180, R = 6371000;
+  const lat = Number(zone.latitude), lng = Number(zone.longitude);
+  const uLat = pos.latitude, uLng = pos.longitude;
+  const radius = Number(zone.radius_meters || 100);
+  const east = R * (((uLng - lng + 540) % 360) - 180) * rad * Math.cos((lat + uLat) * rad / 2);
+  const north = R * (uLat - lat) * rad;
+  const pad = 34;
+  const scale = Math.min((width / 2 - pad) / Math.max(radius, Math.abs(east), 1), (height / 2 - pad) / Math.max(radius, Math.abs(north), 1));
+  const ox = width / 2, oy = height / 2;
+  const ux = ox + east * scale, uy = oy - north * scale;
+  c.beginPath(); c.arc(ox, oy, radius * scale, 0, Math.PI * 2); c.fillStyle = 'rgba(17,184,170,.18)'; c.fill();
+  c.setLineDash([5, 4]); c.strokeStyle = '#08a99a'; c.lineWidth = 1.5; c.stroke();
+  c.beginPath(); c.moveTo(ox, oy); c.lineTo(ux, uy); c.strokeStyle = '#2563eb'; c.stroke(); c.setLineDash([]);
+  const dot = (x, y, col, label) => {
+    c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
+    c.fillStyle = '#0f172a'; c.font = '700 11px system-ui'; c.textAlign = 'center'; c.fillText(label, x, y + 20);
+  };
+  dot(ox, oy, '#008f89', zone.name || 'Office');
+  dot(ux, uy, '#2563eb', 'You');
+}
+
+function getLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+      (e) => reject(new Error(`GPS error: ${e.message}`)),
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  });
+}
+
+async function refreshGps() {
+  try {
+    const pos = await getLocation();
+    state.lastPos = pos;
+    $('geoBadge').className = 'pill p-ok';
+    $('geoBadge').textContent = `±${Math.round(pos.accuracy)}m`;
+    $('geoDetail').textContent = `Lat: ${pos.latitude.toFixed(6)}, Lng: ${pos.longitude.toFixed(6)} (accuracy ${Math.round(pos.accuracy)}m)`;
+    drawRadar(state.zones[0], pos);
+  } catch (e) {
+    $('geoBadge').className = 'pill p-bad';
+    $('geoBadge').textContent = 'GPS Off';
+    $('geoDetail').textContent = e.message;
+  }
+}
+
+async function enterDash() {
+  try {
+    const me = await api('/api/employee/me');
+    $('loginCard').classList.add('hidden');
+    $('dashView').classList.remove('hidden');
+    $('userName').textContent = me.employee.name;
+    $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
+    state.zones = me.zones || [];
+    const tb = $('trialBanner');
+    if (me.tenant.plan === 'trial') {
+      tb.classList.remove('hidden');
+      tb.textContent = `⏱️ Free Trial: ${me.tenant.remainingDays} day(s) remaining. Some features (Leave, Selfie) require Paid Plan.`;
+    } else {
+      tb.classList.add('hidden');
+    }
+    drawRadar(state.zones[0], state.lastPos);
+    await loadHistory();
+    refreshGps();
+  } catch (e) {
+    $('logoutBtn').click();
+    showMsg($('loginMsg'), e.message, true);
+  }
+}
+
+async function loadHistory() {
+  const data = await api('/api/employee/attendance/history');
+  $('histList').innerHTML = data.history.length
+    ? data.history
+        .slice(0, 12)
+        .map(
+          (h) => `<div class="hist-item">
+            <div><strong>${esc(h.date)}</strong><div class="muted">In: ${esc(h.in_time || '—')} | Out: ${esc(h.out_time || '—')}</div></div>
+            <span class="pill ${h.status === 'Present' ? 'p-ok' : h.status === 'Pending approval' ? 'p-warn' : 'p-bad'}">${esc(h.status)}</span>
+          </div>`
+        )
+        .join('')
+    : '<div class="muted">No attendance records yet.</div>';
+}
+
+$('refreshGpsBtn').onclick = refreshGps;
+
+$('checkInBtn').onclick = async () => {
+  try {
+    const pos = state.lastPos || (await getLocation());
+    state.lastPos = pos;
+    drawRadar(state.zones[0], pos);
+    const res = await api('/api/employee/attendance/check-in', { method: 'POST', body: JSON.stringify(pos) });
+    showMsg($('actionMsg'), `Checked in! Status: ${res.policy.status} (${Math.round(res.geo.distanceMeters)}m from ${res.geo.zoneName}).`);
+    loadHistory();
+  } catch (e) {
+    showMsg($('actionMsg'), e.message, true);
+  }
+};
+
+$('checkOutBtn').onclick = async () => {
+  try {
+    const pos = state.lastPos || (await getLocation());
+    state.lastPos = pos;
+    const res = await api('/api/employee/attendance/check-out', { method: 'POST', body: JSON.stringify(pos) });
+    showMsg($('actionMsg'), `Checked out! Status: ${res.policy.status}`);
+    loadHistory();
+  } catch (e) {
+    if (String(e.message).includes('0.5 CL')) {
+      if (confirm(`${e.message}\n\nProceed with Half CL checkout?`)) {
+        const res = await api('/api/employee/attendance/check-out', {
+          method: 'POST',
+          body: JSON.stringify({ ...state.lastPos, earlyCheckoutConfirmed: true }),
+        });
+        showMsg($('actionMsg'), `Checked out with Half CL (${res.policy.status}).`);
+        loadHistory();
+        return;
+      }
+    }
+    showMsg($('actionMsg'), e.message, true);
+  }
+};
+
+$('applyLeaveBtn').onclick = async () => {
+  try {
+    await api('/api/employee/leaves', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'CL',
+        fromDate: $('lFrom').value,
+        toDate: $('lTo').value || $('lFrom').value,
+        days: 1,
+        reason: $('lReason').value.trim(),
+      }),
+    });
+    showMsg($('leaveMsg'), 'Leave application submitted.');
+    $('lReason').value = '';
+  } catch (e) {
+    showMsg($('leaveMsg'), e.message, true);
+  }
+};
+
+if (token) enterDash();

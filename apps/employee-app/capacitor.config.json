@@ -1,0 +1,6 @@
+{
+  "appId": "com.gisattendance.employee",
+  "appName": "GIS Employee Attendance",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

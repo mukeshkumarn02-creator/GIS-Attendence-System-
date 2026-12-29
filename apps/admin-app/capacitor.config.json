@@ -1,0 +1,6 @@
+{
+  "appId": "com.gisattendance.admin",
+  "appName": "GIS Admin Monitor",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

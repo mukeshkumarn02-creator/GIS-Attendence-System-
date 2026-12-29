@@ -1,0 +1,630 @@
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('gisPcToken') || '';
+let tenant = null;
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function showMsg(el, text, isErr = false) {
+  el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
+}
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { ...opts, headers });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 401 && token) logout();
+    throw new Error(data.message || data.error || 'Request failed');
+  }
+  return data;
+}
+
+$('tabLoginBtn').onclick = () => {
+  $('tabLoginBtn').classList.add('active');
+  $('tabRegBtn').classList.remove('active');
+  $('loginForm').classList.remove('hidden');
+  $('regForm').classList.add('hidden');
+};
+$('tabRegBtn').onclick = () => {
+  $('tabRegBtn').classList.add('active');
+  $('tabLoginBtn').classList.remove('active');
+  $('regForm').classList.remove('hidden');
+  $('loginForm').classList.add('hidden');
+};
+
+$('loginSubmit').onclick = async () => {
+  try {
+    const data = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: $('loginEmail').value.trim(), password: $('loginPassword').value }),
+    });
+    enterApp(data.token, data.tenant);
+  } catch (e) {
+    showMsg($('authMsg'), e.message, true);
+  }
+};
+
+$('regUseGpsBtn').onclick = () => {
+  if (!navigator.geolocation) {
+    $('regGpsMsg').textContent = 'Geolocation is not supported in this browser.';
+    return;
+  }
+  $('regGpsMsg').textContent = 'Getting your GPS location...';
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      $('regLat').value = pos.coords.latitude.toFixed(6);
+      $('regLng').value = pos.coords.longitude.toFixed(6);
+      $('regGpsMsg').textContent = `Location captured (accuracy ~${Math.round(pos.coords.accuracy)}m).`;
+    },
+    (err) => {
+      $('regGpsMsg').textContent = `GPS error: ${err.message}`;
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+};
+
+$('regSubmit').onclick = async () => {
+  try {
+    const payload = {
+      orgName: $('regOrg').value.trim(),
+      orgType: $('regOrgType').value,
+      ownerName: $('regOwner').value.trim(),
+      ownerMobile: $('regMobile').value.trim(),
+      ownerEmail: $('regEmail').value.trim(),
+      password: $('regPassword').value,
+      address: $('regAddress').value.trim(),
+    };
+    const lat = Number($('regLat').value);
+    const lng = Number($('regLng').value);
+    if ($('regLat').value !== '' && $('regLng').value !== '' && Number.isFinite(lat) && Number.isFinite(lng)) {
+      payload.latitude = lat;
+      payload.longitude = lng;
+      payload.radiusMeters = Math.max(10, Number($('regRange').value || 100));
+    }
+    const data = await api('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    enterApp(data.token, data.tenant);
+  } catch (e) {
+    showMsg($('authMsg'), e.message, true);
+  }
+};
+
+function enterApp(newToken, tenantData) {
+  token = newToken;
+  tenant = tenantData;
+  localStorage.setItem('gisPcToken', token);
+  $('authView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('mDate').value = new Date().toISOString().slice(0, 10);
+  loadDashboard();
+}
+
+function logout() {
+  token = '';
+  tenant = null;
+  localStorage.removeItem('gisPcToken');
+  $('appView').classList.add('hidden');
+  $('authView').classList.remove('hidden');
+}
+
+$('logoutBtn').onclick = logout;
+
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const view = btn.dataset.view;
+    document.querySelectorAll('main > section').forEach((s) => s.classList.add('hidden'));
+    $(`view-${view}`).classList.remove('hidden');
+    if (view === 'dashboard') loadDashboard();
+    if (view === 'employees') loadEmployees();
+    if (view === 'zones') loadZones();
+    if (view === 'attendance') loadAttendance();
+    if (view === 'leaves') loadLeaves();
+    if (view === 'settings') loadSettings();
+    if (view === 'plan') renderPlan();
+  };
+});
+
+function renderBanners() {
+  if (!tenant) return;
+  $('sideOrgName').textContent = tenant.orgName;
+  $('sideOrgCode').textContent = `${tenant.orgType || 'School'} • Code: ${tenant.tenantCode}`;
+  $('infoCode').textContent = tenant.tenantCode;
+  $('infoDb').textContent = tenant.dbFilename;
+  $('infoAct').textContent = tenant.activationCode;
+  renderGoogleSheetBox();
+
+  const nb = $('noticeBanner');
+  if (tenant.noticeMessage) {
+    nb.classList.remove('hidden');
+    nb.innerHTML = `<div><strong>📢 ${esc(tenant.noticeTitle || 'Notice')}:</strong> ${esc(tenant.noticeMessage)}</div>`;
+  } else {
+    nb.classList.add('hidden');
+  }
+
+  const pb = $('planBanner');
+  if (!tenant.allowed) {
+    pb.className = 'banner locked';
+    pb.innerHTML = `<div><strong>⚠️ ${esc(tenant.blockMessage)}</strong></div>`;
+  } else if (tenant.plan === 'trial') {
+    pb.className = 'banner trial';
+    pb.innerHTML = `<div><strong>⏱️ ${esc(tenant.planName)}:</strong> ${tenant.remainingDays} day(s) remaining • Limited to ${tenant.features.maxEmployees} employees &amp; ${tenant.features.maxGeofenceZones} GPS zone. Upgrade to Paid to unlock all features.</div>`;
+  } else {
+    pb.className = 'banner paid';
+    pb.innerHTML = `<div><strong>✅ ${esc(tenant.planName)} Active:</strong> ${tenant.remainingDays} day(s) remaining • Full features unlocked!</div>`;
+  }
+}
+
+function renderGoogleSheetBox() {
+  if (!tenant) return;
+  $('gsName').textContent = tenant.gsheetName || `${tenant.orgName} [${tenant.orgType || 'School'}] - Attendance DB (${tenant.tenantCode})`;
+  const st = tenant.gsheetStatus || 'not_configured';
+  if (st === 'synced') {
+    $('gsStatus').innerHTML = `<span class="badge b-ok">Synced</span>`;
+  } else if (st === 'error') {
+    $('gsStatus').innerHTML = `<span class="badge b-bad">Sync Error</span>`;
+  } else {
+    $('gsStatus').innerHTML = `<span class="badge b-warn">Setup Needed</span>`;
+  }
+  $('gsLastSync').textContent = tenant.gsheetLastSync
+    ? new Date(tenant.gsheetLastSync).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Not synced yet';
+
+  const openDash = $('dashOpenSheetLink');
+  const openSet = $('setOpenSheetLink');
+  if (tenant.gsheetUrl) {
+    openDash.href = tenant.gsheetUrl;
+    openDash.classList.remove('hidden');
+    if (openSet) {
+      openSet.href = tenant.gsheetUrl;
+      openSet.classList.remove('hidden');
+    }
+  } else {
+    openDash.classList.add('hidden');
+    if (openSet) openSet.classList.add('hidden');
+  }
+}
+
+async function triggerGoogleSheetSync(msgEl) {
+  try {
+    showMsg(msgEl, 'Syncing database to Google Sheet...');
+    const data = await api('/api/tenant/google-sheet/sync', { method: 'POST' });
+    if (data.tenant) {
+      tenant = data.tenant;
+      renderGoogleSheetBox();
+    }
+    if (data.result?.ok) {
+      showMsg(msgEl, `Google Sheet synced: ${data.result.sheetName}`);
+    } else {
+      showMsg(msgEl, data.result?.message || data.result?.error || 'Could not sync Google Sheet yet.', true);
+    }
+  } catch (e) {
+    showMsg(msgEl, e.message, true);
+  }
+}
+
+$('dashSyncSheetBtn').onclick = () => triggerGoogleSheetSync($('dashGsMsg'));
+$('syncGsheetOnlyBtn').onclick = () => triggerGoogleSheetSync($('gsSetMsg'));
+$('saveGsheetBtn').onclick = async () => {
+  try {
+    const data = await api('/api/tenant/google-sheet/config', {
+      method: 'PUT',
+      body: JSON.stringify({
+        webhookUrl: $('setGsheetWebhook').value.trim(),
+        syncNow: true,
+      }),
+    });
+    if (data.tenant) {
+      tenant = data.tenant;
+      renderGoogleSheetBox();
+    }
+    if (data.syncResult?.ok) {
+      showMsg($('gsSetMsg'), `Saved & synced Google Sheet: ${data.syncResult.sheetName}`);
+    } else {
+      showMsg($('gsSetMsg'), data.syncResult?.message || data.syncResult?.error || 'Webhook saved.', !data.syncResult?.ok && Boolean(data.syncResult?.error));
+    }
+  } catch (e) {
+    showMsg($('gsSetMsg'), e.message, true);
+  }
+};
+
+async function loadDashboard() {
+  const data = await api('/api/tenant/dashboard');
+  tenant = data.tenant;
+  renderBanners();
+  const s = data.stats;
+  const items = [
+    ['Total Employees', `${s.employees} / ${tenant.features.maxEmployees}`],
+    ['GPS Zones', `${s.zones} / ${tenant.features.maxGeofenceZones}`],
+    ['Present Today', s.presentToday],
+    ['Late Approvals Pending', s.latePending],
+    ['Leave Requests Pending', s.leavePending],
+    ['Plan Remaining', `${tenant.remainingDays ?? '—'} days`],
+  ];
+  $('dashStats').innerHTML = items.map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+}
+
+async function loadEmployees() {
+  const data = await api('/api/tenant/employees');
+  const emps = data.employees || [];
+  const active = emps.filter((e) => String(e.status).toLowerCase() === 'active').length;
+  const bound = emps.filter((e) => e.deviceBound).length;
+  const totalCl = emps.reduce((s, e) => s + Number(e.annualCL || 0), 0);
+  const usedCl = emps.reduce((s, e) => s + Number(e.usedCL || 0), 0);
+  const remCl = Math.max(0, totalCl - usedCl);
+  $('empSummary').innerHTML = [
+    ['Total Enrolled', emps.length],
+    ['Active Staff', active],
+    ['Device Bound', bound],
+    ['Total Annual CL', totalCl],
+    ['Used CL', usedCl],
+    ['Remaining CL', remCl],
+  ]
+    .map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`)
+    .join('');
+
+  $('empBody').innerHTML = emps.length
+    ? emps
+        .map(
+          (e) => `<tr>
+            <td><code>${esc(e.employeeId)}</code></td>
+            <td><strong>${esc(e.name)}</strong><br/><span class="muted">${esc(e.mobile)}</span></td>
+            <td>${esc(e.role)}<br/><span class="muted">${esc(e.department)}</span></td>
+            <td>${esc(e.shiftStart)} - ${esc(e.shiftEnd)}</td>
+            <td>${e.deviceBound ? `<span class="badge b-ok">Bound</span>` : `<span class="badge b-warn">Unbound</span>`}</td>
+            <td>${e.usedCL} / ${e.annualCL}</td>
+            <td>
+              <button class="btn-ghost btn-sm" onclick="resetDevice('${esc(e.employeeId)}')">Reset Device</button>
+              <button class="btn-bad btn-sm" onclick="delEmployee('${esc(e.employeeId)}')">Delete</button>
+            </td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="7" class="muted" style="text-align:center">No employees yet. Add your first employee above.</td></tr>`;
+}
+
+$('addEmpBtn').onclick = async () => {
+  try {
+    await api('/api/tenant/employees', {
+      method: 'POST',
+      body: JSON.stringify({
+        employeeId: $('empId').value.trim(),
+        name: $('empName').value.trim(),
+        pin: $('empPin').value.trim(),
+        role: $('empRole').value.trim(),
+        department: $('empDept').value.trim(),
+        mobile: $('empMobile').value.trim(),
+        shiftStart: $('empStart').value.trim(),
+        shiftEnd: $('empEnd').value.trim(),
+        adminEnabled: $('empAdmin').value === '1',
+      }),
+    });
+    showMsg($('empMsg'), 'Employee added successfully.');
+    $('empId').value = '';
+    $('empName').value = '';
+    loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
+};
+
+async function resetDevice(id) {
+  await api(`/api/tenant/employees/${encodeURIComponent(id)}/reset-device`, { method: 'POST' });
+  loadEmployees();
+}
+async function delEmployee(id) {
+  if (!confirm(`Delete ${id}?`)) return;
+  await api(`/api/tenant/employees/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  loadEmployees();
+}
+
+$('useGpsBtn').onclick = () => {
+  if (!navigator.geolocation) return showMsg($('zoneMsg'), 'Geolocation not supported in this browser.', true);
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      $('zLat').value = pos.coords.latitude.toFixed(6);
+      $('zLng').value = pos.coords.longitude.toFixed(6);
+      showMsg($('zoneMsg'), `Captured GPS location (accuracy ~${Math.round(pos.coords.accuracy)}m).`);
+    },
+    (err) => showMsg($('zoneMsg'), `GPS Error: ${err.message}`, true),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+};
+
+async function loadZones() {
+  const data = await api('/api/tenant/zones');
+  $('zoneBody').innerHTML = data.zones.length
+    ? data.zones
+        .map(
+          (z) => `<tr>
+            <td><strong>${esc(z.name)}</strong></td>
+            <td>${z.latitude}</td>
+            <td>${z.longitude}</td>
+            <td>${z.radius_meters} m</td>
+            <td>${z.max_accuracy_meters} m</td>
+            <td><button class="btn-bad btn-sm" onclick="delZone(${z.id})">Delete</button></td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="6" class="muted" style="text-align:center">No GPS geofence zone configured yet.</td></tr>`;
+}
+
+$('addZoneBtn').onclick = async () => {
+  try {
+    await api('/api/tenant/zones', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: $('zName').value.trim(),
+        latitude: Number($('zLat').value),
+        longitude: Number($('zLng').value),
+        radiusMeters: Number($('zRad').value),
+        maxAccuracyMeters: Number($('zAcc').value),
+      }),
+    });
+    showMsg($('zoneMsg'), 'GPS geofence zone saved.');
+    loadZones();
+  } catch (e) {
+    showMsg($('zoneMsg'), e.message, true);
+  }
+};
+
+async function delZone(id) {
+  await api(`/api/tenant/zones/${id}`, { method: 'DELETE' });
+  loadZones();
+}
+
+async function loadAttendance(dateFilter = '') {
+  const qs = dateFilter ? `?date=${encodeURIComponent(dateFilter)}` : '';
+  const data = await api(`/api/tenant/attendance${qs}`);
+  $('attBody').innerHTML = data.attendance.length
+    ? data.attendance
+        .map(
+          (a) => `<tr>
+            <td>${esc(a.date)}</td>
+            <td><strong>${esc(a.employee_id)}</strong><br/><span class="muted">${esc(a.employee_name || '')}</span></td>
+            <td>${esc(a.in_time || '—')}</td>
+            <td>${esc(a.out_time || '—')}</td>
+            <td>${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}<br/><span class="muted">${a.in_distance_m != null ? `${Math.round(a.in_distance_m)}m` : ''}</span></td>
+            <td><span class="badge ${a.status === 'Present' ? 'b-ok' : a.status === 'Pending approval' ? 'b-warn' : 'b-bad'}">${esc(a.status)}</span></td>
+            <td>
+              ${
+                a.late_approval === 'Pending'
+                  ? `<button class="btn-ok btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
+                     <button class="btn-bad btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>`
+                  : `<span class="muted">${esc(a.late_approval)}</span>`
+              }
+            </td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="7" class="muted" style="text-align:center">No attendance records found.</td></tr>`;
+}
+
+$('attFilterBtn').onclick = () => loadAttendance($('attFilterDate').value);
+$('attClearBtn').onclick = () => {
+  $('attFilterDate').value = '';
+  loadAttendance();
+};
+
+$('saveManualBtn').onclick = async () => {
+  try {
+    await api('/api/tenant/attendance/manual', {
+      method: 'POST',
+      body: JSON.stringify({
+        employeeId: $('mEmpId').value.trim(),
+        date: $('mDate').value,
+        status: $('mStatus').value,
+        inTime: $('mIn').value.trim(),
+        outTime: $('mOut').value.trim(),
+        remarks: $('mRem').value.trim(),
+      }),
+    });
+    showMsg($('attMsg'), 'Attendance record saved.');
+    loadAttendance();
+  } catch (e) {
+    showMsg($('attMsg'), e.message, true);
+  }
+};
+
+async function reviewLate(empId, date, decision) {
+  await api('/api/tenant/attendance/review-late', {
+    method: 'POST',
+    body: JSON.stringify({ employeeId: empId, date, decision, note: `${decision} from PC Admin` }),
+  });
+  loadAttendance($('attFilterDate').value);
+}
+
+async function loadLeaveReport(month = '') {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+  const data = await api(`/api/tenant/reports/leaves${qs}`);
+  const s = data.summary || {};
+  $('lrStats').innerHTML = [
+    ['Enrolled Staff', s.totalEmployees ?? 0],
+    ['Annual CL Pool', s.totalAnnualCL ?? 0],
+    ['Used CL', s.totalUsedCL ?? 0],
+    ['Remaining CL', s.totalRemainingCL ?? 0],
+    ['Pending Requests', s.totalPendingRequests ?? 0],
+    ['Approved Leave Days', s.totalApprovedLeaveDays ?? 0],
+    ['Half CL Days', s.totalHalfCLDays ?? 0],
+    ['Absent Days', s.totalAbsentDays ?? 0],
+  ]
+    .map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`)
+    .join('');
+
+  const rows = data.rows || [];
+  $('lrBody').innerHTML = rows.length
+    ? rows
+        .map(
+          (r) => `<tr>
+            <td><strong>${esc(r.employeeId)}</strong><br/><span class="muted">${esc(r.name)}</span></td>
+            <td>${esc(r.role)}<br/><span class="muted">${esc(r.department || '—')}</span></td>
+            <td>${r.annualCL}</td>
+            <td>${r.usedCL}</td>
+            <td><strong>${r.remainingCL}</strong></td>
+            <td>${r.approvedLeaves} (${r.approvedLeaveDays}d)</td>
+            <td>${r.pendingLeaves} (${r.pendingLeaveDays}d)</td>
+            <td>${r.rejectedLeaves}</td>
+            <td>${r.halfCLCount}</td>
+            <td>${r.presentDays}</td>
+            <td>${r.lateCount}</td>
+            <td>${r.absentDays}</td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="12" class="muted" style="text-align:center">No employees enrolled yet.</td></tr>`;
+}
+
+$('lrFilterBtn').onclick = () => loadLeaveReport($('lrMonth').value);
+$('lrClearBtn').onclick = () => {
+  $('lrMonth').value = '';
+  loadLeaveReport('');
+};
+$('lrExportCsvBtn').onclick = async () => {
+  const month = $('lrMonth').value;
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+  const res = await fetch(`/api/tenant/export/leave-report.csv${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    return showMsg($('leaveMsg'), err.message || err.error, true);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${tenant.tenantCode}-leave-report${month ? `-${month}` : ''}.csv`;
+  a.click();
+  showMsg($('leaveMsg'), 'Leave report CSV downloaded.');
+};
+
+async function loadLeaves() {
+  await loadLeaveReport($('lrMonth').value);
+  const data = await api('/api/tenant/leaves');
+  $('leaveBody').innerHTML = data.leaves.length
+    ? data.leaves
+        .map(
+          (l) => `<tr>
+            <td><strong>${esc(l.employee_id)}</strong><br/><span class="muted">${esc(l.employee_name || '')}</span></td>
+            <td>${esc(l.type)}</td>
+            <td>${esc(l.from_date)} to ${esc(l.to_date)}</td>
+            <td>${l.days}</td>
+            <td>${esc(l.reason)}</td>
+            <td><span class="badge ${l.status === 'Approved' ? 'b-ok' : l.status === 'Rejected' ? 'b-bad' : 'b-warn'}">${esc(l.status)}</span></td>
+            <td>
+              ${
+                l.status === 'Pending'
+                  ? `<button class="btn-ok btn-sm" onclick="reviewLeave(${l.id},'Approved')">Approve</button>
+                     <button class="btn-bad btn-sm" onclick="reviewLeave(${l.id},'Rejected')">Reject</button>`
+                  : '—'
+              }
+            </td>
+          </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="7" class="muted" style="text-align:center">No leave applications yet.</td></tr>`;
+}
+
+async function reviewLeave(id, status) {
+  try {
+    await api(`/api/tenant/leaves/${id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ status, adminRemarks: `${status} via PC Admin` }),
+    });
+    showMsg($('leaveMsg'), `Leave ${status}.`);
+    loadLeaves();
+  } catch (e) {
+    showMsg($('leaveMsg'), e.message, true);
+  }
+}
+
+async function loadSettings() {
+  const data = await api('/api/tenant/settings');
+  const s = data.settings;
+  $('setStart').value = s.officeStart || '10:00';
+  $('setEnd').value = s.officeEnd || '16:00';
+  $('setGrace').value = s.relaxationMinutes || '10';
+  $('setLock').value = s.deviceLockEnabled === 'false' ? 'false' : 'true';
+  if (tenant && $('setGsheetWebhook')) {
+    $('setGsheetWebhook').value = tenant.gsheetWebhookUrl || '';
+  }
+  renderGoogleSheetBox();
+}
+
+$('saveSettingsBtn').onclick = async () => {
+  try {
+    await api('/api/tenant/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        officeStart: $('setStart').value.trim(),
+        officeEnd: $('setEnd').value.trim(),
+        relaxationMinutes: $('setGrace').value,
+        deviceLockEnabled: $('setLock').value === 'true',
+      }),
+    });
+    showMsg($('setMsg'), 'Settings saved.');
+  } catch (e) {
+    showMsg($('setMsg'), e.message, true);
+  }
+};
+
+$('exportCsvBtn').onclick = async () => {
+  const res = await fetch('/api/tenant/export/csv', { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    const err = await res.json();
+    return showMsg($('expMsg'), err.message || err.error, true);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${tenant.tenantCode}-attendance.csv`;
+  a.click();
+  showMsg($('expMsg'), 'CSV downloaded.');
+};
+
+$('downloadDbBtn').onclick = async () => {
+  const res = await fetch('/api/tenant/backup/db', { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    const err = await res.json();
+    return showMsg($('expMsg'), err.message || err.error, true);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${tenant.tenantCode}-backup.sqlite`;
+  a.click();
+  showMsg($('expMsg'), 'SQLite DB backup downloaded.');
+};
+
+function renderPlan() {
+  const f = tenant?.features || {};
+  const list = [
+    ['Max Employees', f.maxEmployees],
+    ['Max GPS Geofence Zones', f.maxGeofenceZones],
+    ['GPS Device Lock', f.deviceLock ? 'Unlocked' : 'Locked'],
+    ['Late Approval Workflow', f.lateApproval ? 'Unlocked' : 'Locked'],
+    ['Selfie Verification', f.selfieVerification ? 'Unlocked' : 'Locked (Paid)'],
+    ['Leave Management', f.leaveManagement ? 'Unlocked' : 'Locked (Paid)'],
+    ['CSV / Excel Export', f.excelExport ? 'Unlocked' : 'Locked (Paid)'],
+    ['Multi-Admin Mobile App', f.multiAdmin ? 'Unlocked' : 'Locked (Paid)'],
+    ['SQLite DB Backup Download', f.apiBackup ? 'Unlocked' : 'Locked (Paid)'],
+    ['Custom Branding', f.customBranding ? 'Unlocked' : 'Locked (Paid)'],
+  ];
+  $('planFeaturesGrid').innerHTML = list
+    .map(([k, v]) => {
+      const locked = String(v).includes('Locked');
+      return `<div class="feat-item"><span>${esc(k)}</span><span class="badge ${locked ? 'b-bad' : 'b-ok'}">${esc(v)}</span></div>`;
+    })
+    .join('');
+}
+
+if (token) {
+  api('/api/tenant/me')
+    .then((d) => enterApp(token, d.tenant))
+    .catch(() => logout());
+}

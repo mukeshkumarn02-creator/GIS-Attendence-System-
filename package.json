@@ -1,0 +1,16 @@
+{
+  "name": "gis-attendance-saas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-tenant GPS/GIS Attendance Management System with DB-per-tenant isolation, 7-day limited trial, full paid plans, Developer Admin portal, PC Software, Employee App, and Mobile Admin App.",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node packages/backend/src/server.js",
+    "dev": "node --watch packages/backend/src/server.js",
+    "seed": "node packages/backend/src/seed.js",
+    "test": "node --test packages/backend/tests/api.test.js"
+  },
+  "license": "UNLICENSED"
+}

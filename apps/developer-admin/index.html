@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Developer Admin — GIS Attendance SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="loginView" class="login-box">
+    <h2>👑 Developer Admin</h2>
+    <p>Super Admin portal to manage tenants, isolated databases, 7-day trials, paid upgrades, and feature unlocks.</p>
+    <label>Developer Email</label>
+    <input id="devEmail" type="email" value="developer@gisattendance.local" />
+    <label>Password</label>
+    <input id="devPassword" type="password" placeholder="Enter developer password" />
+    <button id="loginBtn" class="btn-pri" style="width:100%;margin-top:14px">Sign In</button>
+    <div id="loginMsg"></div>
+    <p class="muted" style="margin-top:14px">Default (override in <code>.env</code>): <code>developer@gisattendance.local</code> / <code>ChangeMe@2026</code></p>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header>
+      <div>
+        <h1>👑 GIS Attendance — Developer Admin</h1>
+        <div class="sub" id="adminIdentity">Multi-Tenant SaaS Control Center</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <a href="/" style="color:#93c5fd;font-size:13px;text-decoration:none;margin-right:8px">← Platform Hub</a>
+        <button id="refreshBtn" class="btn-ghost">Refresh</button>
+        <button id="logoutBtn" class="btn-bad">Logout</button>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div id="statsGrid" class="stats"></div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="tenants">Organizations & Databases</button>
+        <button class="tab" data-tab="payments">Payments & Upgrades</button>
+        <button class="tab" data-tab="audit">Platform Audit Log</button>
+      </div>
+
+      <div id="tab-tenants" class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Organization</th>
+                <th>Owner / Contact</th>
+                <th>Isolated Database</th>
+                <th>Plan & Validity</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tenantsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-payments" class="card hidden">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Tenant</th>
+                <th>Plan</th>
+                <th>Amount (₹)</th>
+                <th>Days</th>
+                <th>Reference</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="paymentsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-audit" class="card hidden">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalBg" class="modal-bg hidden">
+    <div class="modal" id="modalContent"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
