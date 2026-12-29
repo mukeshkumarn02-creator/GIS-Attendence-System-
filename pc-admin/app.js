@@ -1537,6 +1537,9 @@ function applyCustomBranding() {
   if ($('brandAppName')) $('brandAppName').value = appName;
   if ($('brandColor')) $('brandColor').value = color;
   if ($('brandIconPreview')) $('brandIconPreview').src = icon192;
+  if ($('sideBrandLogo')) $('sideBrandLogo').src = icon192;
+  if ($('topBrandLogo')) $('topBrandLogo').src = icon192;
+  if ($('topOrgName') && tenant) $('topOrgName').textContent = tenant.orgName;
   if ($('brandingCard')) $('brandingCard').classList.toggle('hidden', !hasFeature('customBranding'));
 }
 
