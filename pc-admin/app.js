@@ -272,7 +272,52 @@ function renderBanners() {
   const nb = $('noticeBanner');
   if (tenant.noticeMessage) {
     nb.classList.remove('hidden');
-    nb.innerHTML = `<div><strong>📢 ${esc(tenant.noticeTitle || 'Notice')}:</strong> ${esc(tenant.noticeMessage)}</div>`;
+    let parsed = null;
+    try {
+      const tmp = JSON.parse(tenant.noticeMessage);
+      if (tmp && tmp.__gisNotice) parsed = tmp;
+    } catch {}
+    if (parsed) {
+      const upiId = parsed.upiId || '9776016457@ybl';
+      const amt = Number(parsed.amountInr || 0);
+      const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('SoumyaInfotech')}${amt > 0 ? `&am=${encodeURIComponent(amt)}` : ''}&cu=INR&tn=${encodeURIComponent(tenant.noticeTitle || 'Maintenance')}`;
+      const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(upiLink)}`;
+      const waProof = `https://wa.me/919776016457?text=${encodeURIComponent(`Payment Screenshot / Inquiry\nOrg: ${tenant.orgName} (${tenant.tenantCode})\nFor: ${tenant.noticeTitle || 'Maintenance / Space Cost'}${amt > 0 ? `\nAmount: Rs.${amt}` : ''}`)}`;
+      nb.style.borderColor = parsed.type === 'maintenance' ? '#f59e0b' : '#93c5fd';
+      nb.style.background = parsed.type === 'maintenance' ? '#fffbeb' : '#dbeafe';
+      nb.style.color = '#0f172a';
+      nb.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <div style="font-size:15px;font-weight:800;margin-bottom:4px">📢 ${esc(tenant.noticeTitle || 'Notification')}${amt > 0 ? ` <span class="badge b-warn" style="font-size:13px">₹${amt.toLocaleString('en-IN')}</span>` : ''}</div>
+          <div style="font-size:13px;line-height:1.5;color:#1e293b">${esc(parsed.message || '')}</div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${parsed.showQr ? `<span style="font-size:12px;font-weight:700">UPI: <code>${esc(upiId)}</code></span>
+              <a href="${upiLink}"><button class="btn-pri btn-sm" type="button">Pay via UPI App</button></a>
+              <button class="btn-ghost btn-sm" type="button" onclick="navigator.clipboard?.writeText('${esc(upiId)}');alert('UPI ID copied: ${esc(upiId)}')">Copy UPI</button>` : ''}
+            <a href="${waProof}" target="_blank"><button class="btn-ok btn-sm" type="button">💬 Send Screenshot (WhatsApp)</button></a>
+          </div>
+        </div>
+        ${parsed.showQr ? `<div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:6px;text-align:center">
+          <img src="${qrImg}" alt="UPI QR ${esc(upiId)}" style="display:block;width:120px;height:120px" />
+          <div style="font-size:10px;font-weight:700;color:#0f172a;margin-top:2px">${amt > 0 ? `₹${amt}` : 'Scan to Pay'}</div>
+        </div>` : ''}
+      </div>`;
+
+      // Browser push notification (once per sentAt timestamp)
+      const noticeKey = `gisLastNotice:${parsed.sentAt || tenant.noticeTitle}`;
+      if (localStorage.getItem('gisLastNoticeKey') !== noticeKey) {
+        localStorage.setItem('gisLastNoticeKey', noticeKey);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(tenant.noticeTitle || 'GIS Attendance Notice', {
+            body: `${parsed.message || ''}${amt > 0 ? ` (Amount: ₹${amt})` : ''}`,
+          });
+        } else if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission().catch(() => {});
+        }
+      }
+    } else {
+      nb.innerHTML = `<div><strong>📢 ${esc(tenant.noticeTitle || 'Notice')}:</strong> ${esc(tenant.noticeMessage)}</div>`;
+    }
   } else {
     nb.classList.add('hidden');
   }
