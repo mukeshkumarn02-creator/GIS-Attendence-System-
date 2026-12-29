@@ -1489,6 +1489,16 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, payments: readTable(masterSS, 'Payments').reverse() };
     }
 
+    var mDelPay = pathname.match(/^\/api\/dev\/payments\/(\d+)$/);
+    if (mDelPay && method === 'DELETE') {
+      var pid = Number(mDelPay[1]);
+      var pRow = readTable(masterSS, 'Payments').find(function (p) { return Number(p.id) === pid; });
+      if (!pRow) return fail(404, 'Payment record not found.');
+      deleteRowByIndex(masterSS, 'Payments', pRow._rowIndex);
+      logAudit(masterSS, auth.email, 'PAYMENT_DELETED', pRow.tenant_code, 'Deleted/Refunded payment #' + pid + ' Rs.' + pRow.amount_inr);
+      return { ok: true, deletedId: pid };
+    }
+
     if (pathname === '/api/dev/audit' && method === 'GET') {
       return { ok: true, logs: readTable(masterSS, 'Audit').reverse().slice(0, 200) };
     }

@@ -1595,6 +1595,16 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { ok: true, payments });
       }
 
+      const devPayDeleteMatch = pathname.match(/^\/api\/dev\/payments\/(\d+)$/);
+      if (devPayDeleteMatch && method === 'DELETE') {
+        const pid = Number(devPayDeleteMatch[1]);
+        const row = master.prepare('SELECT * FROM payments WHERE id = ?').get(pid);
+        if (!row) return sendJson(res, 404, { ok: false, error: 'Payment not found.' });
+        master.prepare('DELETE FROM payments WHERE id = ?').run(pid);
+        logPlatformAudit(dev.email, 'PAYMENT_DELETED', row.tenant_code, `Deleted/Refunded payment #${pid} ₹${row.amount_inr}`);
+        return sendJson(res, 200, { ok: true, deletedId: pid });
+      }
+
       if (pathname === '/api/dev/audit' && method === 'GET') {
         const logs = master.prepare('SELECT * FROM platform_audit ORDER BY id DESC LIMIT 200').all();
         return sendJson(res, 200, { ok: true, logs });
