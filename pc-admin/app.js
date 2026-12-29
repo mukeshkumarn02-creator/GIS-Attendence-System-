@@ -645,8 +645,23 @@ $('useGpsBtn').onclick = () => {
 
 async function loadZones() {
   const data = await api('/api/tenant/zones');
-  $('zoneBody').innerHTML = data.zones.length
-    ? data.zones
+  const zones = data.zones || [];
+  const locked = zones.length >= 1;
+  const addBtn = $('addZoneBtn');
+  const gpsBtn = $('useGpsBtn');
+  if (addBtn) addBtn.disabled = locked;
+  if (gpsBtn) gpsBtn.disabled = locked;
+  ['zName', 'zLat', 'zLng', 'zRad', 'zAcc'].forEach((id) => {
+    if ($(id)) $(id).disabled = locked;
+  });
+  if (locked) {
+    showMsg($('zoneMsg'), '🔒 GPS Geofence Zone ek baar set ho chuka hai aur ab LOCKED hai. Change ya delete karne ke liye Developer Admin se contact karein.', true);
+  } else if ($('zoneMsg')) {
+    $('zoneMsg').innerHTML = '';
+  }
+
+  $('zoneBody').innerHTML = zones.length
+    ? zones
         .map(
           (z) => `<tr>
             <td><strong>${esc(z.name)}</strong></td>
@@ -654,11 +669,11 @@ async function loadZones() {
             <td>${z.longitude}</td>
             <td>${z.radius_meters} m</td>
             <td>${z.max_accuracy_meters} m</td>
-            <td><button class="btn-bad btn-sm" onclick="delZone(${z.id})">Delete</button></td>
+            <td><span class="badge b-warn">🔒 Locked (Developer Only)</span></td>
           </tr>`
         )
         .join('')
-    : `<tr><td colspan="6" class="muted" style="text-align:center">No GPS geofence zone configured yet.</td></tr>`;
+    : `<tr><td colspan="6" class="muted" style="text-align:center">No GPS geofence zone configured yet. You can set it ONCE above.</td></tr>`;
 }
 
 $('addZoneBtn').onclick = async () => {

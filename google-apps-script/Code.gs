@@ -1121,8 +1121,8 @@ function routeRequest(method, pathname, query, body, token) {
     if (pathname === '/api/tenant/zones' && method === 'POST') {
       if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
       var zList = readTable(tenantSS, 'Geofence_Zones');
-      if (zList.length >= Number(state.features.maxGeofenceZones || 1)) {
-        return fail(403, 'LIMIT_REACHED', 'GPS zone limit reached. Upgrade plan or ask Developer Admin.');
+      if (zList.length >= 1) {
+        return fail(403, 'GEOFENCE_LOCKED', 'GPS Location ek baar set ho chuka hai aur ab lock hai. Change karne ke liye Developer Admin se contact karein.');
       }
       var zLat = Number(body.latitude), zLng = Number(body.longitude);
       if (!isFinite(zLat) || !isFinite(zLng)) return fail(400, 'Valid latitude and longitude are required.');
@@ -1145,9 +1145,7 @@ function routeRequest(method, pathname, query, body, token) {
 
     var mDelZone = pathname.match(/^\/api\/tenant\/zones\/(\d+)$/);
     if (mDelZone && method === 'DELETE') {
-      var dz = readTable(tenantSS, 'Geofence_Zones').find(function (z) { return Number(z.id) === Number(mDelZone[1]); });
-      if (dz) deleteRowByIndex(tenantSS, 'Geofence_Zones', dz._rowIndex);
-      return { ok: true };
+      return fail(403, 'GEOFENCE_LOCKED', 'GPS Geofence zone lock hai. Sirf Developer Admin hi ise delete ya change kar sakta hai.');
     }
 
     if (pathname === '/api/tenant/attendance' && method === 'GET') {
@@ -1567,6 +1565,23 @@ function routeRequest(method, pathname, query, body, token) {
     }
 
     var mDevZoneDel = pathname.match(/^\/api\/dev\/tenants\/([^/]+)\/zones\/(\d+)$/);
+    if (mDevZoneDel && method === 'PUT') {
+      var ztEdit = findTenant(masterSS, decodeURIComponent(mDevZoneDel[1]));
+      if (!ztEdit) return fail(404, 'Tenant not found.');
+      var zsEdit = getTenantSS(ztEdit);
+      var targetEdit = readTable(zsEdit, 'Geofence_Zones').find(function (z) { return Number(z.id) === Number(mDevZoneDel[2]); });
+      if (!targetEdit) return fail(404, 'Zone not found.');
+      if (body.name !== undefined && String(body.name).trim()) targetEdit.name = String(body.name).trim();
+      if (body.latitude !== undefined && isFinite(Number(body.latitude))) targetEdit.latitude = Number(body.latitude);
+      if (body.longitude !== undefined && isFinite(Number(body.longitude))) targetEdit.longitude = Number(body.longitude);
+      if (body.radiusMeters !== undefined && isFinite(Number(body.radiusMeters))) targetEdit.radius_meters = Math.max(10, Number(body.radiusMeters));
+      if (body.maxAccuracyMeters !== undefined && isFinite(Number(body.maxAccuracyMeters))) targetEdit.max_accuracy_meters = Math.max(10, Number(body.maxAccuracyMeters));
+      targetEdit.updated_at = new Date().toISOString();
+      updateRowObj(zsEdit, 'Geofence_Zones', TENANT_TABS.Geofence_Zones, targetEdit._rowIndex, targetEdit);
+      refreshTenantDerivedTabs(ztEdit, zsEdit);
+      logAudit(masterSS, auth.email, 'DEV_ZONE_UPDATED', ztEdit.tenant_code, targetEdit.name + ' (' + targetEdit.latitude + ',' + targetEdit.longitude + ',' + targetEdit.radius_meters + 'm)');
+      return { ok: true, zone: targetEdit };
+    }
     if (mDevZoneDel && method === 'DELETE') {
       var ztDel = findTenant(masterSS, decodeURIComponent(mDevZoneDel[1]));
       if (!ztDel) return fail(404, 'Tenant not found.');

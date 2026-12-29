@@ -831,13 +831,11 @@ async function handleRequest(req, res) {
 
       const body = await readJsonBody(req);
       const zoneCount = ctx.tenantDb.prepare('SELECT COUNT(*) as c FROM geofence_zones WHERE active = 1').get().c;
-      const limit = Number(ctx.state.features.maxGeofenceZones || 1);
-      if (zoneCount >= limit) {
+      if (zoneCount >= 1) {
         return sendJson(res, 403, {
           ok: false,
-          error: 'LIMIT_REACHED',
-          feature: 'maxGeofenceZones',
-          message: `GPS geofence zone limit (${limit}) reached for ${ctx.state.planName}. Upgrade to Paid Plan for multiple office zones.`,
+          error: 'GEOFENCE_LOCKED',
+          message: 'GPS Location ek baar set ho chuka hai aur ab lock hai. Change karne ke liye Developer Admin se contact karein.',
         });
       }
       if (!isValidCoordinate(body.latitude, body.longitude)) {
@@ -866,12 +864,11 @@ async function handleRequest(req, res) {
 
     const zoneDeleteMatch = pathname.match(/^\/api\/tenant\/zones\/(\d+)$/);
     if (zoneDeleteMatch && method === 'DELETE') {
-      const ctx = requireTenantAuth(req, res, ['tenant_admin']);
-      if (!ctx) return;
-      if (!requireActiveTenant(res, ctx.state)) return;
-      ctx.tenantDb.prepare('DELETE FROM geofence_zones WHERE id = ?').run(Number(zoneDeleteMatch[1]));
-      scheduleOrgGoogleSheetSync(ctx.state.tenantCode, 'zone_deleted');
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 403, {
+        ok: false,
+        error: 'GEOFENCE_LOCKED',
+        message: 'GPS Geofence zone lock hai. Sirf Developer Admin hi ise delete ya change kar sakta hai.',
+      });
     }
 
     if (pathname === '/api/tenant/attendance' && method === 'GET') {

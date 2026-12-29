@@ -104,7 +104,7 @@ test('Full SaaS flow: isolated DB-per-tenant, 7-day trial limits, GPS geofence, 
     radiusMeters: 100,
   }, tokenA);
   assert.equal(zone2.status, 403);
-  assert.equal(zone2.data.error, 'LIMIT_REACHED');
+  assert.equal(zone2.data.error, 'GEOFENCE_LOCKED');
 
   const csvTrial = await req('GET', '/api/tenant/export/csv', null, tokenA);
   assert.equal(csvTrial.status, 403);
@@ -194,12 +194,12 @@ test('Full SaaS flow: isolated DB-per-tenant, 7-day trial limits, GPS geofence, 
   assert.equal(csvPaid.status, 200);
   assert.match(csvPaid.data, /EMP001/);
 
-  const zone2Paid = await req('POST', '/api/tenant/zones', {
+  const zone2Paid = await req('POST', `/api/dev/tenants/${codeA}/zones`, {
     name: 'Second Branch',
     latitude: 22.09,
     longitude: 82.15,
     radiusMeters: 100,
-  }, tokenA);
+  }, devToken);
   assert.equal(zone2Paid.status, 201);
 
   const leavePaid = await req('POST', '/api/employee/leaves', {
