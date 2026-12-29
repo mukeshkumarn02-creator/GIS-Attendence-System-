@@ -1173,6 +1173,15 @@ async function handleRequest(req, res) {
       }
       const zones = tenantDb.prepare('SELECT * FROM geofence_zones WHERE active = 1').all();
       const settings = getTenantSettings(tenantDb);
+      if (settings.deviceLockEnabled !== 'false' && state.features.deviceLock !== false) {
+        if (emp.device_id && auth.deviceId && emp.device_id !== auth.deviceId) {
+          return sendJson(res, 403, {
+            ok: false,
+            error: 'DEVICE_LOCKED',
+            message: 'This Employee ID is locked to another mobile device. Ask your Admin to Reset Device.',
+          });
+        }
+      }
 
       if (pathname === '/api/employee/me' && method === 'GET') {
         const today = indiaDate();

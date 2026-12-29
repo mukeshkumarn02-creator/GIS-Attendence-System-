@@ -1279,6 +1279,11 @@ function routeRequest(method, pathname, query, body, token) {
     if (!empRow) return fail(403, 'Employee account not found.');
     var eZones = readTable(eSS, 'Geofence_Zones');
     var eSettings = readSettings(eSS);
+    if (eSettings.deviceLockEnabled !== 'false' && eState.features.deviceLock !== false) {
+      if (empRow.device_id && auth.deviceId && String(empRow.device_id) !== String(auth.deviceId)) {
+        return fail(403, 'DEVICE_LOCKED', 'This Employee ID is locked to another mobile device. Ask your Admin to Reset Device.');
+      }
+    }
 
     if (pathname === '/api/employee/me' && method === 'GET') {
       var td = indiaDate();
