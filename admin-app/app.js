@@ -128,8 +128,21 @@ function sendEmpReportWa(empId, empName, empMobile, dateStr, inTime, outTime, st
   window.open(url, '_blank');
 }
 
+function toIsoDateIST(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    }
+  }
+  return s.slice(0, 10);
+}
+
 function renderDateWiseAttendance(targetDate) {
-  const list = cachedAdminAtt.filter((a) => String(a.date).slice(0, 10) === targetDate);
+  const list = cachedAdminAtt.filter((a) => toIsoDateIST(a.date) === targetDate);
   $('todayList').innerHTML = list.length
     ? list
         .map(
@@ -211,7 +224,7 @@ async function loadAll() {
     if ($('sendDailyWaBtn')) {
       $('sendDailyWaBtn').onclick = () => {
         const d = $('filterDate').value || dash.date;
-        const rows = cachedAdminAtt.filter((a) => String(a.date).slice(0, 10) === d);
+        const rows = cachedAdminAtt.filter((a) => toIsoDateIST(a.date) === d);
         const lines = rows.map((a) => `• ${a.employee_id} ${a.employee_name || ''}: In ${a.in_time ? fmtTimeIST(a.in_time) : '—'} | Out ${a.out_time ? fmtTimeIST(a.out_time) : '—'} | ${a.status}`).join('\n');
         const msg = `📋 *Daily Attendance Report — ${cachedOrgName}*\nDate: *${fmtDateIN(d)}*\nTotal: *${rows.length}*\n\n${lines || 'No records'}\n\n_Powered by SoumyaInfotech | 9776016457_`;
         window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');

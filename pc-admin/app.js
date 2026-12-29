@@ -33,6 +33,27 @@ function fmtTimeIST(val, includeSec = false) {
   return s;
 }
 
+function toIsoDateIST(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  const mIso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (mIso) return s;
+  const mIn = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (mIn) return `${mIn[3]}-${mIn[2]}-${mIn[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(d);
+    }
+  }
+  return s.slice(0, 10);
+}
+
 function fmtDateIN(val) {
   if (!val) return '—';
   const s = String(val).trim();
@@ -670,7 +691,7 @@ let cachedDashEmps = [];
 let dashTodayIso = '';
 
 function renderDashAttendance(targetDate) {
-  const dayRows = cachedDashAtt.filter((a) => String(a.date).slice(0, 10) === targetDate);
+  const dayRows = cachedDashAtt.filter((a) => toIsoDateIST(a.date) === targetDate);
   const photoMap = new Map(cachedDashEmps.map((e) => [e.employeeId, e.photo || './icon-192.png']));
 
   const present = dayRows.filter((a) => a.status === 'Present' && !(Number(a.late_minutes || 0) > 0)).length;
@@ -734,7 +755,7 @@ async function loadDashboard() {
   for (let i = 6; i >= 0; i--) {
     const dt = new Date(baseDate.getTime() - i * 86400000);
     const iso = dt.toISOString().slice(0, 10);
-    const rows = cachedDashAtt.filter((a) => String(a.date).slice(0, 10) === iso);
+    const rows = cachedDashAtt.filter((a) => toIsoDateIST(a.date) === iso);
     daysData.push({
       label: `${iso.slice(8, 10)}/${iso.slice(5, 7)}`,
       present: rows.filter((a) => a.status === 'Present' && !(Number(a.late_minutes || 0) > 0)).length,
@@ -1342,6 +1363,9 @@ if ($('arMode')) {
   };
 }
 if ($('arApplyBtn')) $('arApplyBtn').onclick = () => loadAttendanceReport();
+['arEmp', 'arStatus', 'arFrom', 'arTo'].forEach((id) => {
+  if ($(id)) $(id).onchange = () => loadAttendanceReport();
+});
 
 async function loadAttendanceReport() {
   if (!$('arFrom').value || !$('arTo').value) {
@@ -1367,7 +1391,7 @@ async function loadAttendanceReport() {
   const statusFilter = $('arStatus').value || '';
 
   const filtered = (attData.attendance || []).filter((a) => {
-    const d = String(a.date || '').slice(0, 10);
+    const d = toIsoDateIST(a.date);
     if (fromDate && d < fromDate) return false;
     if (toDate && d > toDate) return false;
     if (empFilter && String(a.employee_id).toUpperCase() !== empFilter.toUpperCase()) return false;

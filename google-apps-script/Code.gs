@@ -1213,10 +1213,10 @@ function routeRequest(method, pathname, query, body, token) {
       var ex = allA.find(function (a) { return String(a.employee_id).toUpperCase() === mEmpId && String(a.date).slice(0, 10) === mDate; });
       var actor = auth.email || auth.employeeId;
       var mNow = new Date().toISOString();
-      var rec = ex || { id: nextId(allA), employee_id: mEmpId, date: mDate };
+      var rec = ex || { id: nextId(allA), employee_id: mEmpId, date: "'" + mDate };
       rec.status = String(body.status || 'Present');
-      rec.in_time = String(body.inTime || '');
-      rec.out_time = String(body.outTime || '');
+      rec.in_time = body.inTime ? "'" + String(body.inTime).trim() : '';
+      rec.out_time = body.outTime ? "'" + String(body.outTime).trim() : '';
       rec.remarks = String(body.remarks || 'Manual entry');
       rec.manual = 1;
       rec.late_approval = 'Approved';
