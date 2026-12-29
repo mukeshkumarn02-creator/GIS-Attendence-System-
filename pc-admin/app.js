@@ -1361,25 +1361,25 @@ function renderPlan() {
     .join('');
 }
 
-// PWA Install / Download App button
+// PWA Install / Download App button (always visible for Desktop shortcut)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  const btn = $('installAppBtn');
-  if (btn) btn.classList.remove('hidden');
 });
-if ($('installAppBtn')) {
-  $('installAppBtn').onclick = async () => {
-    if (!deferredInstallPrompt) {
-      return alert('In Chrome/Edge, click the Install icon in the address bar (or Menu → Save and share → Install page as app).');
-    }
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    $('installAppBtn').classList.add('hidden');
-  };
+async function handleInstallClick() {
+  if (!deferredInstallPrompt) {
+    return alert('Desktop shortcut / App install karne ke liye:\n\nChrome/Edge mein address bar ke right side par "Install" icon par click karein\n(ya Menu ⋮ → Cast, save, and share → Install page as app / Create shortcut → Open as window).');
+  }
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
 }
+if ($('installAppBtn')) $('installAppBtn').onclick = handleInstallClick;
+if ($('installTopBtn')) $('installTopBtn').onclick = handleInstallClick;
 
 if (token) {
   api('/api/tenant/me')
