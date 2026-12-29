@@ -768,42 +768,71 @@ async function toggleEmpAdmin(id, enable) {
 async function editEmployee(id) {
   const emp = cachedEmployees.find((x) => x.employeeId === id);
   if (!emp) return;
-  const name = prompt(`Edit Name for ${id}:`, emp.name);
-  if (name === null) return;
-  const mobile = prompt(`Edit Mobile No for ${id}:`, emp.mobile || '');
-  if (mobile === null) return;
-  const role = prompt(`Edit Role for ${id}:`, emp.role || 'Employee');
-  if (role === null) return;
-  const department = prompt(`Edit Department for ${id}:`, emp.department || '');
-  if (department === null) return;
-  const annualCL = prompt(`Edit Total Annual CL for ${id}:`, String(emp.annualCL ?? 12));
-  if (annualCL === null) return;
-  const usedCL = prompt(`Edit Used CL for ${id}:`, String(emp.usedCL ?? 0));
-  if (usedCL === null) return;
-  const shiftStart = prompt(`Shift Start (IST HH:mm) for ${id}:`, fmtTimeIST(emp.shiftStart || '10:00'));
-  if (shiftStart === null) return;
-  const shiftEnd = prompt(`Shift End (IST HH:mm) for ${id}:`, fmtTimeIST(emp.shiftEnd || '16:00'));
-  if (shiftEnd === null) return;
 
-  try {
-    await api(`/api/tenant/employees/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: name.trim(),
-        mobile: mobile.trim(),
-        role: role.trim(),
-        department: department.trim(),
-        annualCL: Number(annualCL),
-        usedCL: Number(usedCL),
-        shiftStart: shiftStart.trim(),
-        shiftEnd: shiftEnd.trim(),
-      }),
-    });
-    showMsg($('empMsg'), `Updated ${id} (${name.trim()}) • CL: ${usedCL}/${annualCL}.`);
-    loadEmployees();
-  } catch (e) {
-    showMsg($('empMsg'), e.message, true);
+  let modal = $('gisEditEmpModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'gisEditEmpModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto;';
+    document.body.appendChild(modal);
   }
+  modal.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:24px;width:min(540px,100%);box-shadow:0 24px 60px rgba(0,0,0,.35)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h3 style="margin:0;font-size:18px">✏️ Edit Employee Details — <code>${esc(id)}</code></h3>
+      <button id="eeCloseBtn" class="btn-ghost btn-sm" type="button">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div><label style="margin-top:0">Full Name</label><input id="eeName" value="${esc(emp.name)}" /></div>
+      <div><label style="margin-top:0">Mobile Number</label><input id="eeMobile" value="${esc(emp.mobile || '')}" /></div>
+      <div><label style="margin-top:0">Role</label><input id="eeRole" value="${esc(emp.role || 'Employee')}" /></div>
+      <div><label style="margin-top:0">Department</label><input id="eeDept" value="${esc(emp.department || '')}" /></div>
+      <div><label style="margin-top:0">Shift Start (IST HH:mm)</label><input id="eeStart" value="${esc(fmtTimeIST(emp.shiftStart || '10:00'))}" /></div>
+      <div><label style="margin-top:0">Shift End (IST HH:mm)</label><input id="eeEnd" value="${esc(fmtTimeIST(emp.shiftEnd || '16:00'))}" /></div>
+      <div><label style="margin-top:0">Total Annual CL</label><input id="eeAnnualCL" type="number" step="0.5" min="0" value="${Number(emp.annualCL ?? 12)}" /></div>
+      <div><label style="margin-top:0">Used CL</label><input id="eeUsedCL" type="number" step="0.5" min="0" value="${Number(emp.usedCL ?? 0)}" /></div>
+    </div>
+    <div id="eeErr"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px">
+      <button id="eeCancelBtn" class="btn-ghost" type="button">Cancel</button>
+      <button id="eeSaveBtn" class="btn-ok" type="button">💾 Save Changes</button>
+    </div>
+  </div>`;
+  modal.style.display = 'flex';
+
+  const closeModal = () => { modal.style.display = 'none'; };
+  $('eeCloseBtn').onclick = closeModal;
+  $('eeCancelBtn').onclick = closeModal;
+  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+  $('eeSaveBtn').onclick = async () => {
+    const name = $('eeName').value.trim();
+    if (!name) {
+      $('eeErr').innerHTML = `<div class="msg err">Full Name is required.</div>`;
+      return;
+    }
+    const annualCL = Math.max(0, Number($('eeAnnualCL').value || 0));
+    const usedCL = Math.max(0, Number($('eeUsedCL').value || 0));
+    try {
+      await api(`/api/tenant/employees/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name,
+          mobile: $('eeMobile').value.trim(),
+          role: $('eeRole').value.trim(),
+          department: $('eeDept').value.trim(),
+          shiftStart: $('eeStart').value.trim(),
+          shiftEnd: $('eeEnd').value.trim(),
+          annualCL,
+          usedCL,
+        }),
+      });
+      closeModal();
+      showMsg($('empMsg'), `Updated ${id} (${name}) • CL: ${usedCL}/${annualCL}.`);
+      loadEmployees();
+    } catch (e) {
+      $('eeErr').innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    }
+  };
 }
 
 async function resetDevice(id) {
