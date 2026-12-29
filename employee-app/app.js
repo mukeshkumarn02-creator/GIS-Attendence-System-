@@ -133,6 +133,22 @@ async function enterDash() {
     $('userName').textContent = me.employee.name;
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
     state.zones = me.zones || [];
+    const feats = (me.tenant && me.tenant.features) || {};
+    const allowIn = feats.employeeCheckIn !== false;
+    const allowOut = feats.employeeCheckOut !== false;
+    if ($('checkInBtn')) {
+      $('checkInBtn').disabled = !allowIn;
+      $('checkInBtn').style.opacity = allowIn ? '1' : '0.45';
+      $('checkInBtn').textContent = allowIn ? '✅ Check In' : '🚫 Check In Disabled';
+    }
+    if ($('checkOutBtn')) {
+      $('checkOutBtn').disabled = !allowOut;
+      $('checkOutBtn').style.opacity = allowOut ? '1' : '0.45';
+      $('checkOutBtn').textContent = allowOut ? '🚪 Check Out' : '🚫 Check Out Disabled';
+    }
+    if (!allowIn || !allowOut) {
+      showMsg($('actionMsg'), `${!allowIn ? 'Check-In' : ''}${!allowIn && !allowOut ? ' & ' : ''}${!allowOut ? 'Check-Out' : ''} is currently disabled by Developer Admin.`, true);
+    }
     const tb = $('trialBanner');
     if (me.tenant.plan === 'trial') {
       tb.classList.remove('hidden');

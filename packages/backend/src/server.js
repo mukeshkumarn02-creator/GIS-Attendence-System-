@@ -1197,6 +1197,9 @@ async function handleRequest(req, res) {
       }
 
       if (pathname === '/api/employee/attendance/check-in' && method === 'POST') {
+        if (state.features.employeeCheckIn === false) {
+          return sendJson(res, 403, { ok: false, error: 'FEATURE_LOCKED', message: 'Check-In is currently disabled by Developer Admin.' });
+        }
         const body = await readJsonBody(req);
         const geo = evaluateGeofence(body.latitude, body.longitude, body.accuracy, zones);
         if (!geo.ok) {
@@ -1270,6 +1273,9 @@ async function handleRequest(req, res) {
       }
 
       if (pathname === '/api/employee/attendance/check-out' && method === 'POST') {
+        if (state.features.employeeCheckOut === false) {
+          return sendJson(res, 403, { ok: false, error: 'FEATURE_LOCKED', message: 'Check-Out is currently disabled by Developer Admin.' });
+        }
         const body = await readJsonBody(req);
         const geo = evaluateGeofence(body.latitude, body.longitude, body.accuracy, zones);
         if (!geo.ok) {
@@ -1465,10 +1471,11 @@ async function handleRequest(req, res) {
         if (!tenant) return sendJson(res, 404, { ok: false, error: 'Tenant not found.' });
         const body = await readJsonBody(req);
         const extraDays = Math.max(1, Math.min(365, Number(body.days || 7)));
-        const baseMs = Math.max(Date.now(), Date.parse(tenant.trial_ends_at || '') || Date.now());
+        const existingMs = Date.parse(tenant.trial_ends_at || '');
+        const baseMs = Number.isFinite(existingMs) && existingMs > Date.now() ? existingMs : Date.now();
         const newEnd = new Date(baseMs + extraDays * 86400000).toISOString();
         master
-          .prepare("UPDATE tenants SET trial_ends_at = ?, trial_days = trial_days + ?, status = 'active', updated_at = ? WHERE tenant_code = ?")
+          .prepare("UPDATE tenants SET plan = 'trial', trial_ends_at = ?, trial_days = trial_days + ?, status = 'active', lock_message = '', updated_at = ? WHERE tenant_code = ?")
           .run(newEnd, extraDays, new Date().toISOString(), code);
         logPlatformAudit(dev.email, 'TRIAL_EXTENDED', code, `+${extraDays} days -> ${newEnd}`);
         return sendJson(res, 200, { ok: true, tenant: computeTenantState(getTenantRow(code)) });

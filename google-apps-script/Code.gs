@@ -1334,6 +1334,9 @@ function routeRequest(method, pathname, query, body, token) {
     }
 
     if (pathname === '/api/employee/attendance/check-in' && method === 'POST') {
+      if (eState.features.employeeCheckIn === false) {
+        return fail(403, 'FEATURE_LOCKED', 'Check-In is currently disabled by Developer Admin.');
+      }
       var geo = evaluateGeofence(body.latitude, body.longitude, body.accuracy, eZones);
       if (!geo.ok) return fail(400, geo.reason, geo.message);
       var dToday = indiaDate();
@@ -1373,6 +1376,9 @@ function routeRequest(method, pathname, query, body, token) {
     }
 
     if (pathname === '/api/employee/attendance/check-out' && method === 'POST') {
+      if (eState.features.employeeCheckOut === false) {
+        return fail(403, 'FEATURE_LOCKED', 'Check-Out is currently disabled by Developer Admin.');
+      }
       var geoOut = evaluateGeofence(body.latitude, body.longitude, body.accuracy, eZones);
       if (!geoOut.ok) return fail(400, geoOut.reason, geoOut.message);
       var oToday = indiaDate();
@@ -1523,13 +1529,17 @@ function routeRequest(method, pathname, query, body, token) {
       var xRow = findTenant(masterSS, decodeURIComponent(mDevExt[1]));
       if (!xRow) return fail(404, 'Tenant not found.');
       var addDays = Math.max(1, Math.min(365, Number(body.days || 7)));
-      var baseMs = Math.max(Date.now(), Date.parse(xRow.trial_ends_at || '') || Date.now());
-      xRow.trial_ends_at = new Date(baseMs + addDays * 86400000).toISOString();
+      var existingMs = Date.parse(String(xRow.trial_ends_at || ''));
+      var baseMs = isFinite(existingMs) && existingMs > Date.now() ? existingMs : Date.now();
+      var newEndIso = new Date(baseMs + addDays * 86400000).toISOString();
+      xRow.plan = 'trial';
+      xRow.trial_ends_at = newEndIso;
       xRow.trial_days = Number(xRow.trial_days || 7) + addDays;
       xRow.status = 'active';
+      xRow.lock_message = '';
       xRow.updated_at = new Date().toISOString();
       updateRowObj(masterSS, 'Tenants', MASTER_TABS.Tenants, xRow._rowIndex, xRow);
-      logAudit(masterSS, auth.email, 'TRIAL_EXTENDED', xRow.tenant_code, '+' + addDays + ' days');
+      logAudit(masterSS, auth.email, 'TRIAL_EXTENDED', xRow.tenant_code, '+' + addDays + ' days -> ' + newEndIso);
       return { ok: true, tenant: computeTenantState(xRow) };
     }
 
