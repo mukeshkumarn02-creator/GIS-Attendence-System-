@@ -1154,9 +1154,13 @@ async function loadAttendance(dateFilter = '') {
   $('attBody').innerHTML = data.attendance.length
     ? data.attendance
         .map(
-          (a) => `<tr>
+          (a) => {
+            const empObj = cachedEmployees.find((x) => x.employeeId === String(a.employee_id).toUpperCase());
+            const dispName = a.employee_name || (empObj ? empObj.name : '') || '(Unknown / Blank)';
+            const dispId = a.employee_id || '—';
+            return `<tr>
             <td>${esc(fmtDateIN(a.date))}</td>
-            <td><strong>${esc(a.employee_id)}</strong><br/><span class="muted">${esc(a.employee_name || '')}</span></td>
+            <td><strong>${esc(dispId)}</strong><br/><span class="muted">${esc(dispName)}</span></td>
             <td>${esc(a.in_time ? fmtTimeIST(a.in_time, true) : '—')}</td>
             <td>${esc(a.out_time ? fmtTimeIST(a.out_time, true) : '—')}</td>
             <td>${esc(a.in_zone_name || (a.manual ? 'Manual' : '—'))}<br/><span class="muted">${a.in_distance_m != null ? `${Math.round(a.in_distance_m)}m` : ''}</span></td>
@@ -1166,18 +1170,32 @@ async function loadAttendance(dateFilter = '') {
                 a.late_approval === 'Pending'
                   ? `<button class="btn-ok btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
                      <button class="btn-bad btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>
-                     ${hasFeature('whatsappAlerts') ? `<button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬 WhatsApp</button>` : ''}`
+                     ${hasFeature('whatsappAlerts') ? `<button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(dispName)}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬 WhatsApp</button>` : ''}`
                   : `<span class="muted">${esc(a.late_approval)}</span>${
                       hasFeature('whatsappAlerts') && Number(a.late_minutes || 0) > 0
-                        ? ` <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬</button>`
+                        ? ` <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(dispName)}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬</button>`
                         : ''
                     }`
               }
+              <button class="btn-bad btn-sm" onclick="deleteAttendanceRecord(${Number(a.id || 0)})" title="Delete record">🗑️</button>
             </td>
-          </tr>`
+          </tr>`;
+          }
         )
         .join('')
     : `<tr><td colspan="7" class="muted" style="text-align:center">No attendance records found.</td></tr>`;
+}
+
+async function deleteAttendanceRecord(id) {
+  if (!id) return showMsg($('attMsg'), 'Cannot delete record without ID.', true);
+  if (!confirm(`Delete attendance record #${id}?`)) return;
+  try {
+    await api(`/api/tenant/attendance/${id}`, { method: 'DELETE' });
+    showMsg($('attMsg'), `Deleted attendance record #${id}.`);
+    loadAttendance($('attFilterDate').value);
+  } catch (e) {
+    showMsg($('attMsg'), e.message, true);
+  }
 }
 
 $('attFilterBtn').onclick = () => loadAttendance($('attFilterDate').value);
@@ -1391,6 +1409,7 @@ async function loadAttendanceReport() {
   const statusFilter = $('arStatus').value || '';
 
   const filtered = (attData.attendance || []).filter((a) => {
+    if (!String(a.employee_id || '').trim()) return false; // skip old corrupted blank rows
     const d = toIsoDateIST(a.date);
     if (fromDate && d < fromDate) return false;
     if (toDate && d > toDate) return false;

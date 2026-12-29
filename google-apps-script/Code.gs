@@ -1229,6 +1229,16 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true };
     }
 
+    var mDelAtt = pathname.match(/^\/api\/tenant\/attendance\/(\d+)$/);
+    if (mDelAtt && method === 'DELETE') {
+      var attId = Number(mDelAtt[1]);
+      var delRow = readTable(tenantSS, 'Attendance').find(function (a) { return Number(a.id) === attId; });
+      if (!delRow) return fail(404, 'Attendance record not found.');
+      deleteRowByIndex(tenantSS, 'Attendance', delRow._rowIndex);
+      refreshTenantDerivedTabs(tenantRow, tenantSS);
+      return { ok: true, deletedId: attId };
+    }
+
     if (pathname === '/api/tenant/attendance/review-late' && method === 'POST') {
       var lEmpId = String(body.employeeId || '').trim().toUpperCase();
       var lDate = String(body.date || '').slice(0, 10);
