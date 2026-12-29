@@ -128,20 +128,6 @@
             <a href="../admin-app/" target="_blank"><button class="btn-ghost">Open Admin Monitor App</button></a>
           </div>
         </div>
-        <div class="card">
-          <h3>📊 Google Sheet Database (Auto-Synced by School / Office Name)</h3>
-          <p class="muted">Every enrolled employee, attendance log, leave application, leave report, and GPS zone syncs into your dedicated Google Sheet.</p>
-          <div class="grid-3">
-            <div><span class="muted">Google Sheet Name</span><div style="font-size:14px;font-weight:700" id="gsName">—</div></div>
-            <div><span class="muted">Sync Status</span><div id="gsStatus">—</div></div>
-            <div><span class="muted">Last Synced</span><div style="font-size:14px;font-weight:600" id="gsLastSync">—</div></div>
-          </div>
-          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-            <button id="dashSyncSheetBtn" class="btn-ok">Create / Sync Google Sheet Now</button>
-            <a id="dashOpenSheetLink" href="#" target="_blank" class="hidden"><button class="btn-pri" type="button">Open Google Sheet ↗</button></a>
-          </div>
-          <div id="dashGsMsg"></div>
-        </div>
       </section>
 
       <section id="view-employees" class="hidden">
@@ -389,23 +375,22 @@
           <div id="setMsg"></div>
         </div>
         <div class="card">
-          <h3>📊 Google Sheet Auto-Database Setup &amp; Sync</h3>
-          <p class="muted">Paste your deployed Google Apps Script Web App URL (from <code>google-apps-script/Code.gs</code>) so a dedicated Google Sheet named after your School/Office stays updated automatically with 7 tabs: <code>Organization_Info</code>, <code>Employees</code>, <code>Attendance</code>, <code>Leave_Applications</code>, <code>Leave_Report</code>, <code>Geofence_Zones</code>, <code>Settings</code>.</p>
-          <label>Google Apps Script Web App URL</label>
-          <input id="setGsheetWebhook" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-          <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-            <button id="saveGsheetBtn" class="btn-ok" type="button">Save &amp; Sync Google Sheet Now</button>
-            <button id="syncGsheetOnlyBtn" class="btn-pri" type="button">Sync Now</button>
-            <a id="setOpenSheetLink" href="#" target="_blank" class="hidden"><button class="btn-ghost" type="button">Open Google Sheet ↗</button></a>
+          <h3>💾 Custom Backup Folder &amp; Data Export</h3>
+          <p class="muted">Apne PC / Pendrive / OneDrive par koi bhi custom folder choose karein aur full attendance, employees, leaves, aur settings backup save karein.</p>
+          <div class="grid-2">
+            <div>
+              <label>Custom Backup Prefix / Folder Note</label>
+              <input id="backupPrefix" placeholder="e.g. ACE-Computer-Backup" />
+            </div>
+            <div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap">
+              <button id="pickBackupFolderBtn" class="btn-pri" type="button">📁 Choose Custom Folder</button>
+              <span id="backupFolderLabel" class="muted" style="padding-bottom:8px">Default: Browser Downloads</span>
+            </div>
           </div>
-          <div id="gsSetMsg"></div>
-        </div>
-        <div class="card">
-          <h3>📦 Export &amp; Isolated Database Backup</h3>
-          <p class="muted">Export CSV reports or download your organization's dedicated SQLite database file (requires Paid Plan).</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button id="exportCsvBtn" class="btn-ok">Export Attendance CSV</button>
-            <button id="downloadDbBtn" class="btn-ghost">Download My SQLite DB Backup</button>
+          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+            <button id="backupFullJsonBtn" class="btn-ok" type="button">💾 Save Full JSON Backup</button>
+            <button id="exportCsvBtn" class="btn-ghost" type="button">📊 Export Attendance CSV</button>
+            <button id="backupLeaveCsvBtn" class="btn-ghost" type="button">📝 Export CL / Leave CSV</button>
           </div>
           <div id="expMsg"></div>
         </div>

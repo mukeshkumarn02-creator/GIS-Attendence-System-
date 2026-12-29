@@ -290,7 +290,7 @@ function renderBanners() {
 }
 
 function renderGoogleSheetBox() {
-  if (!tenant) return;
+  if (!tenant || !$('gsName')) return;
   $('gsName').textContent = tenant.gsheetName || `${tenant.orgName} [${tenant.orgType || 'School'}] - Attendance DB (${tenant.tenantCode})`;
   const st = tenant.gsheetStatus || 'not_configured';
   if (st === 'synced') {
@@ -337,30 +337,32 @@ async function triggerGoogleSheetSync(msgEl) {
   }
 }
 
-$('dashSyncSheetBtn').onclick = () => triggerGoogleSheetSync($('dashGsMsg'));
-$('syncGsheetOnlyBtn').onclick = () => triggerGoogleSheetSync($('gsSetMsg'));
-$('saveGsheetBtn').onclick = async () => {
-  try {
-    const data = await api('/api/tenant/google-sheet/config', {
-      method: 'PUT',
-      body: JSON.stringify({
-        webhookUrl: $('setGsheetWebhook').value.trim(),
-        syncNow: true,
-      }),
-    });
-    if (data.tenant) {
-      tenant = data.tenant;
-      renderGoogleSheetBox();
+if ($('dashSyncSheetBtn')) $('dashSyncSheetBtn').onclick = () => triggerGoogleSheetSync($('dashGsMsg'));
+if ($('syncGsheetOnlyBtn')) $('syncGsheetOnlyBtn').onclick = () => triggerGoogleSheetSync($('gsSetMsg'));
+if ($('saveGsheetBtn')) {
+  $('saveGsheetBtn').onclick = async () => {
+    try {
+      const data = await api('/api/tenant/google-sheet/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          webhookUrl: $('setGsheetWebhook').value.trim(),
+          syncNow: true,
+        }),
+      });
+      if (data.tenant) {
+        tenant = data.tenant;
+        renderGoogleSheetBox();
+      }
+      if (data.syncResult?.ok) {
+        showMsg($('gsSetMsg'), `Saved & synced Google Sheet: ${data.syncResult.sheetName}`);
+      } else {
+        showMsg($('gsSetMsg'), data.syncResult?.message || data.syncResult?.error || 'Webhook saved.', !data.syncResult?.ok && Boolean(data.syncResult?.error));
+      }
+    } catch (e) {
+      showMsg($('gsSetMsg'), e.message, true);
     }
-    if (data.syncResult?.ok) {
-      showMsg($('gsSetMsg'), `Saved & synced Google Sheet: ${data.syncResult.sheetName}`);
-    } else {
-      showMsg($('gsSetMsg'), data.syncResult?.message || data.syncResult?.error || 'Webhook saved.', !data.syncResult?.ok && Boolean(data.syncResult?.error));
-    }
-  } catch (e) {
-    showMsg($('gsSetMsg'), e.message, true);
-  }
-};
+  };
+}
 
 async function loadDashboard() {
   const data = await api('/api/tenant/dashboard');
@@ -1172,15 +1174,117 @@ async function reviewLeave(id, status) {
 async function loadSettings() {
   const data = await api('/api/tenant/settings');
   const s = data.settings;
-  $('setStart').value = s.officeStart || '10:00';
-  $('setEnd').value = s.officeEnd || '16:00';
+  $('setStart').value = s.officeStart ? fmtTimeIST(s.officeStart) : '10:00';
+  $('setEnd').value = s.officeEnd ? fmtTimeIST(s.officeEnd) : '16:00';
   $('setGrace').value = s.relaxationMinutes || '10';
   $('setLock').value = s.deviceLockEnabled === 'false' ? 'false' : 'true';
   if ($('setLateApproval')) $('setLateApproval').value = s.lateApprovalRequired === 'true' ? 'true' : 'false';
-  if (tenant && $('setGsheetWebhook')) {
-    $('setGsheetWebhook').value = tenant.gsheetWebhookUrl || '';
+  if ($('backupPrefix')) {
+    $('backupPrefix').value = localStorage.getItem('gisBackupPrefix') || `${tenant?.tenantCode || 'GIS'}-Backup`;
   }
   renderGoogleSheetBox();
+}
+
+let customBackupDirHandle = null;
+
+async function saveBackupFile(filename, content, mimeType) {
+  if (customBackupDirHandle) {
+    try {
+      const fileHandle = await customBackupDirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return `Saved to custom folder "${customBackupDirHandle.name}" → ${filename}`;
+    } catch (err) {
+      // Fallback to browser download if folder permission revoked
+    }
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  return `Downloaded: ${filename}`;
+}
+
+function getBackupPrefix() {
+  const raw = ($('backupPrefix')?.value || `${tenant?.tenantCode || 'GIS'}-Backup`).trim();
+  const safe = raw.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-') || 'GIS-Backup';
+  localStorage.setItem('gisBackupPrefix', raw);
+  return safe;
+}
+
+if ($('pickBackupFolderBtn')) {
+  $('pickBackupFolderBtn').onclick = async () => {
+    if (!window.showDirectoryPicker) {
+      return showMsg($('expMsg'), 'Custom folder picker Chrome/Edge desktop browser mein supported hai. Default browser Downloads folder use hoga.', true);
+    }
+    try {
+      customBackupDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if ($('backupFolderLabel')) {
+        $('backupFolderLabel').textContent = `Selected Folder: ${customBackupDirHandle.name}`;
+      }
+      showMsg($('expMsg'), `Custom backup folder selected: "${customBackupDirHandle.name}"`);
+    } catch (e) {
+      if (e.name !== 'AbortError') showMsg($('expMsg'), e.message, true);
+    }
+  };
+}
+
+if ($('backupFullJsonBtn')) {
+  $('backupFullJsonBtn').onclick = async () => {
+    try {
+      showMsg($('expMsg'), 'Preparing full backup...');
+      const [empRes, attRes, lvRes, lrRes, zRes, setRes] = await Promise.all([
+        api('/api/tenant/employees'),
+        api('/api/tenant/attendance'),
+        api('/api/tenant/leaves'),
+        api('/api/tenant/reports/leaves'),
+        api('/api/tenant/zones'),
+        api('/api/tenant/settings'),
+      ]);
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        exportedAtIST: fmtDateTimeIN(new Date().toISOString()),
+        organization: tenant,
+        employees: empRes.employees || [],
+        attendance: attRes.attendance || [],
+        leaves: lvRes.leaves || [],
+        leaveReport: lrRes,
+        geofenceZones: zRes.zones || [],
+        settings: setRes.settings || {},
+      };
+      const stamp = new Date().toISOString().slice(0, 10);
+      const filename = `${getBackupPrefix()}-${stamp}.json`;
+      const resultMsg = await saveBackupFile(filename, JSON.stringify(payload, null, 2), 'application/json');
+      showMsg($('expMsg'), `✅ Full Backup Complete! ${resultMsg}`);
+    } catch (e) {
+      showMsg($('expMsg'), e.message, true);
+    }
+  };
+}
+
+if ($('backupLeaveCsvBtn')) {
+  $('backupLeaveCsvBtn').onclick = async () => {
+    try {
+      const data = await api('/api/tenant/reports/leaves');
+      const rows = [
+        ['Employee ID', 'Name', 'Role', 'Department', 'Status', 'Annual CL', 'Used CL', 'Remaining CL', 'Approved Leaves', 'Approved Days', 'Pending Leaves', 'Pending Days', 'Rejected Leaves', 'Half CL Count', 'Present Days', 'Late Count', 'Absent Days'],
+        ...(data.rows || []).map((r) => [
+          r.employeeId, r.name, r.role, r.department, r.status,
+          r.annualCL, r.usedCL, r.remainingCL, r.approvedLeaves, r.approvedLeaveDays,
+          r.pendingLeaves, r.pendingLeaveDays, r.rejectedLeaves, r.halfCLCount, r.presentDays, r.lateCount, r.absentDays,
+        ]),
+      ];
+      const escCell = (v) => (/[",\n\r]/.test(String(v ?? '')) ? `"${String(v ?? '').replace(/"/g, '""')}"` : String(v ?? ''));
+      const csv = rows.map((r) => r.map(escCell).join(',')).join('\r\n');
+      const stamp = new Date().toISOString().slice(0, 10);
+      const msg = await saveBackupFile(`${getBackupPrefix()}-CL-Leave-${stamp}.csv`, csv, 'text/csv;charset=utf-8;');
+      showMsg($('expMsg'), `✅ ${msg}`);
+    } catch (e) {
+      showMsg($('expMsg'), e.message, true);
+    }
+  };
 }
 
 $('saveSettingsBtn').onclick = async () => {
@@ -1201,31 +1305,39 @@ $('saveSettingsBtn').onclick = async () => {
   }
 };
 
-$('exportCsvBtn').onclick = async () => {
-  try {
-    const data = await api('/api/tenant/attendance');
-    const rows = [
-      ['Date', 'Employee ID', 'Name', 'Status', 'In Time', 'Out Time', 'GPS Zone', 'Distance (m)', 'Late (min)', 'Overtime (min)', 'Late Approval', 'Remarks'],
-      ...(data.attendance || []).map((r) => [
-        r.date, r.employee_id, r.employee_name || '', r.status, r.in_time || '', r.out_time || '',
-        r.in_zone_name || '', r.in_distance_m ?? '', r.late_minutes || 0, r.overtime_minutes || 0,
-        r.late_approval || '', r.remarks || '',
-      ]),
-    ];
-    downloadCsv(`${tenant.tenantCode}-attendance.csv`, rows);
-    showMsg($('expMsg'), 'CSV downloaded.');
-  } catch (e) {
-    showMsg($('expMsg'), e.message, true);
-  }
-};
+if ($('exportCsvBtn')) {
+  $('exportCsvBtn').onclick = async () => {
+    try {
+      const data = await api('/api/tenant/attendance');
+      const rows = [
+        ['Date', 'Employee ID', 'Name', 'Status', 'In Time', 'Out Time', 'GPS Zone', 'Distance (m)', 'Late (min)', 'Overtime (min)', 'Late Approval', 'Remarks'],
+        ...(data.attendance || []).map((r) => [
+          fmtDateIN(r.date), r.employee_id, r.employee_name || '', r.status,
+          r.in_time ? fmtTimeIST(r.in_time, true) : '', r.out_time ? fmtTimeIST(r.out_time, true) : '',
+          r.in_zone_name || '', r.in_distance_m ?? '', r.late_minutes || 0, r.overtime_minutes || 0,
+          r.late_approval || '', r.remarks || '',
+        ]),
+      ];
+      const escCell = (v) => (/[",\n\r]/.test(String(v ?? '')) ? `"${String(v ?? '').replace(/"/g, '""')}"` : String(v ?? ''));
+      const csv = rows.map((r) => r.map(escCell).join(',')).join('\r\n');
+      const stamp = new Date().toISOString().slice(0, 10);
+      const msg = await saveBackupFile(`${getBackupPrefix()}-Attendance-${stamp}.csv`, csv, 'text/csv;charset=utf-8;');
+      showMsg($('expMsg'), `✅ ${msg}`);
+    } catch (e) {
+      showMsg($('expMsg'), e.message, true);
+    }
+  };
+}
 
-$('downloadDbBtn').onclick = async () => {
-  if (tenant && tenant.gsheetUrl) {
-    window.open(tenant.gsheetUrl, '_blank');
-    return showMsg($('expMsg'), 'Opened your Google Sheet Database in a new tab.');
-  }
-  return showMsg($('expMsg'), 'Google Sheet database is linked after syncing.', true);
-};
+if ($('downloadDbBtn')) {
+  $('downloadDbBtn').onclick = async () => {
+    if (tenant && tenant.gsheetUrl) {
+      window.open(tenant.gsheetUrl, '_blank');
+      return showMsg($('expMsg'), 'Opened database sheet in a new tab.');
+    }
+    return showMsg($('expMsg'), 'Database backup is available after sync.', true);
+  };
+}
 
 function renderPlan() {
   const f = tenant?.features || {};
