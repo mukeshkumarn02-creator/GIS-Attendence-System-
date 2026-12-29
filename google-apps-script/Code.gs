@@ -1251,6 +1251,40 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, settings: writeSettings(tenantSS, body) };
     }
 
+    if (pathname === '/api/tenant/branding' && method === 'GET') {
+      var bs = readSettings(tenantSS);
+      return {
+        ok: true,
+        branding: {
+          brandName: bs.brandName || '',
+          brandColor: bs.brandColor || '#2563eb',
+          brandLogo: bs.brandLogo || ''
+        }
+      };
+    }
+
+    if (pathname === '/api/tenant/branding' && method === 'PUT') {
+      var bUpdate = {};
+      if (body.brandName !== undefined) bUpdate.brandName = String(body.brandName || '').trim().slice(0, 80);
+      if (body.brandColor !== undefined) bUpdate.brandColor = String(body.brandColor || '#2563eb').trim().slice(0, 20);
+      if (body.brandLogo !== undefined) {
+        var logoStr = String(body.brandLogo || '');
+        if (logoStr.length > 45000) {
+          return fail(400, 'Logo image is too large. Please upload a smaller image.');
+        }
+        bUpdate.brandLogo = logoStr;
+      }
+      var saved = writeSettings(tenantSS, bUpdate);
+      return {
+        ok: true,
+        branding: {
+          brandName: saved.brandName || '',
+          brandColor: saved.brandColor || '#2563eb',
+          brandLogo: saved.brandLogo || ''
+        }
+      };
+    }
+
     if (pathname === '/api/tenant/google-sheet/sync' && method === 'POST') {
       refreshTenantDerivedTabs(tenantRow, tenantSS);
       tenantRow.updated_at = new Date().toISOString();

@@ -365,10 +365,25 @@ if ($('saveGsheetBtn')) {
   };
 }
 
+async function loadCloudBranding() {
+  try {
+    const res = await api('/api/tenant/branding');
+    const b = res.branding || {};
+    if (b.brandName) localStorage.setItem('gisBrandName', b.brandName);
+    if (b.brandColor) localStorage.setItem('gisBrandColor', b.brandColor);
+    if (b.brandLogo) {
+      localStorage.setItem('gisBrandIcon192', b.brandLogo);
+      localStorage.setItem('gisBrandIcon512', b.brandLogo);
+    }
+    applyCustomBranding();
+  } catch {}
+}
+
 async function loadDashboard() {
   const data = await api('/api/tenant/dashboard');
   tenant = data.tenant;
   renderBanners();
+  loadCloudBranding();
   const s = data.stats;
   const items = [
     ['Total Employees', `${s.employees} / ${tenant.features.maxEmployees}`],
@@ -1469,7 +1484,7 @@ function generateInitialsIcon(name, bgHex, size = 192) {
   return canvas.toDataURL('image/png');
 }
 
-function resizeImageToIcon(dataUrl, size) {
+function resizeImageToIcon(dataUrl, size, mimeType = 'image/png', quality = 0.9) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -1483,7 +1498,7 @@ function resizeImageToIcon(dataUrl, size) {
       const w = img.width * scale;
       const h = img.height * scale;
       ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-      resolve(canvas.toDataURL('image/png'));
+      resolve(canvas.toDataURL(mimeType, quality));
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
@@ -1552,6 +1567,7 @@ if ($('saveBrandingBtn')) {
       localStorage.setItem('gisBrandName', name);
       localStorage.setItem('gisBrandColor', color);
 
+      let cloudLogo = localStorage.getItem('gisBrandIcon192') || '';
       if (fileInput && fileInput.files && fileInput.files[0]) {
         const reader = new FileReader();
         const rawUrl = await new Promise((res, rej) => {
@@ -1559,15 +1575,32 @@ if ($('saveBrandingBtn')) {
           reader.onerror = rej;
           reader.readAsDataURL(fileInput.files[0]);
         });
-        const [i192, i512] = await Promise.all([resizeImageToIcon(rawUrl, 192), resizeImageToIcon(rawUrl, 512)]);
+        const [i192, i512, compactCloud] = await Promise.all([
+          resizeImageToIcon(rawUrl, 192, 'image/png'),
+          resizeImageToIcon(rawUrl, 512, 'image/png'),
+          resizeImageToIcon(rawUrl, 128, 'image/jpeg', 0.8),
+        ]);
         localStorage.setItem('gisBrandIcon192', i192);
         localStorage.setItem('gisBrandIcon512', i512);
-      } else if (!localStorage.getItem('gisBrandIcon192')) {
-        localStorage.setItem('gisBrandIcon192', generateInitialsIcon(name, color, 192));
+        cloudLogo = compactCloud;
+      } else if (!cloudLogo) {
+        const gen192 = generateInitialsIcon(name, color, 192);
+        localStorage.setItem('gisBrandIcon192', gen192);
         localStorage.setItem('gisBrandIcon512', generateInitialsIcon(name, color, 512));
+        cloudLogo = await resizeImageToIcon(gen192, 128, 'image/jpeg', 0.8);
       }
+
+      // Save permanently to cloud (Google Sheets Settings tab) so every login on any device shows Logo + Name!
+      await api('/api/tenant/branding', {
+        method: 'PUT',
+        body: JSON.stringify({
+          brandName: name,
+          brandColor: color,
+          brandLogo: cloudLogo.length <= 44000 ? cloudLogo : '',
+        }),
+      });
       applyCustomBranding();
-      showMsg($('brandMsg'), '✅ Custom Launcher Icon & App Name saved! Ab "Install App" dabane par aapka icon aur naam shortcut mein aayega.');
+      showMsg($('brandMsg'), '✅ Logo & App Name cloud mein permanently save ho gaye! Ab kisi bhi PC/mobile se login karne par aapka Logo aur Name dikhega.');
     } catch (e) {
       showMsg($('brandMsg'), e.message, true);
     }
