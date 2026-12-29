@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Admin Monitor Mobile App</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root { --bg:#eef4fb; --card:#fff; --line:#d8e3f0; --txt:#0f172a; --mut:#64748b; --pri:#0284c7; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--txt); min-height:100vh; display:flex; justify-content:center; }
+    .phone { width:min(480px,100%); padding:16px; }
+    .hidden { display:none !important; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+    label { display:block; font-size:12px; font-weight:600; color:#334155; margin:10px 0 4px; }
+    input { width:100%; padding:11px; border:1px solid var(--line); border-radius:10px; font-size:14px; }
+    button { cursor:pointer; border:none; border-radius:10px; padding:10px 14px; font-weight:700; font-size:13px; }
+    .btn-pri { background:var(--pri); color:#fff; width:100%; margin-top:12px; }
+    .btn-ok { background:var(--ok); color:#fff; }
+    .btn-bad { background:var(--bad); color:#fff; }
+    .btn-ghost { background:#e2e8f0; color:#1e293b; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; text-align:center; }
+    .stat b { font-size:22px; display:block; }
+    .item { padding:10px 0; border-bottom:1px solid var(--line); font-size:13px; }
+    .item:last-child { border-bottom:none; }
+    .muted { color:var(--mut); font-size:12px; }
+    .msg { margin-top:10px; padding:10px; border-radius:10px; font-size:13px; background:#fee2e2; color:#991b1b; }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <div id="loginCard" class="card" style="margin-top:32px">
+      <h2 style="margin:0 0 6px">🛡️ Admin Monitor Login</h2>
+      <p class="muted">Authorized admins can monitor live attendance, approve late arrivals, and review leave requests.</p>
+      <label>Organization Code</label>
+      <input id="orgCode" placeholder="e.g. DEMO01" />
+      <label>Admin Employee ID</label>
+      <input id="empId" placeholder="e.g. ADM001" />
+      <label>PIN</label>
+      <input id="pin" type="password" placeholder="Enter PIN" />
+      <button id="loginBtn" class="btn-pri">Sign In</button>
+      <div id="loginMsg"></div>
+      <div class="muted" style="margin-top:12px;text-align:center"><a href="/">← Platform Hub</a></div>
+    </div>
+
+    <div id="dashView" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div>
+          <strong id="orgTitle">Admin Monitor</strong>
+          <div class="muted" id="adminMeta">—</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button id="refreshBtn" class="btn-ghost">Refresh</button>
+          <button id="logoutBtn" class="btn-bad">Logout</button>
+        </div>
+      </div>
+
+      <div class="stats" id="statsRow"></div>
+
+      <div class="card">
+        <strong>⏳ Pending Late Approvals</strong>
+        <div id="lateList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <strong>📝 Pending Leave Requests</strong>
+        <div id="leaveList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <strong>👥 Live Today Attendance</strong>
+        <div id="todayList" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+  <script src="../apps-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

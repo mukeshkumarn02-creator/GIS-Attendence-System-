@@ -1,0 +1,8 @@
+{
+  "name": "GIS Admin Monitor",
+  "short_name": "GIS Admin",
+  "start_url": "/admin-app/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0ea5e9"
+}
