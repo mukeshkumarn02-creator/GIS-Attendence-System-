@@ -1,0 +1,9 @@
+{
+  "name": "GIS Attendance PC Admin",
+  "short_name": "GIS Admin",
+  "description": "School & Office Attendance Management Software with Google Sheets Backend",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}

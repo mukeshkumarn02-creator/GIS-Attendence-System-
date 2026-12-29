@@ -754,6 +754,32 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, employee: sanitizeEmployeeRow(updated), message: `Login access updated for ${empId}.` });
     }
 
+    const empEditMatch = pathname.match(/^\/api\/tenant\/employees\/([^/]+)$/);
+    if (empEditMatch && method === 'PUT') {
+      const ctx = requireTenantAuth(req, res);
+      if (!ctx) return;
+      if (!requireActiveTenant(res, ctx.state)) return;
+      const empId = decodeURIComponent(empEditMatch[1]).toUpperCase();
+      const emp = ctx.tenantDb.prepare('SELECT * FROM employees WHERE employee_id = ?').get(empId);
+      if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found.' });
+      const body = await readJsonBody(req);
+      const nextName = body.name !== undefined && String(body.name).trim() ? String(body.name).trim() : emp.name;
+      const nextMobile = body.mobile !== undefined ? String(body.mobile).trim() : emp.mobile;
+      const nextRole = body.role !== undefined ? String(body.role).trim() : emp.role;
+      const nextDept = body.department !== undefined ? String(body.department).trim() : emp.department;
+      const nextStart = body.shiftStart !== undefined && String(body.shiftStart).trim() ? String(body.shiftStart).trim() : emp.shift_start;
+      const nextEnd = body.shiftEnd !== undefined && String(body.shiftEnd).trim() ? String(body.shiftEnd).trim() : emp.shift_end;
+      const nextAnnual = body.annualCL !== undefined && Number.isFinite(Number(body.annualCL)) ? Math.max(0, Number(body.annualCL)) : emp.annual_cl;
+      const nextUsed = body.usedCL !== undefined && Number.isFinite(Number(body.usedCL)) ? Math.max(0, Number(body.usedCL)) : emp.used_cl;
+      ctx.tenantDb
+        .prepare('UPDATE employees SET name = ?, mobile = ?, role = ?, department = ?, shift_start = ?, shift_end = ?, annual_cl = ?, used_cl = ?, updated_at = ? WHERE employee_id = ?')
+        .run(nextName, nextMobile, nextRole, nextDept, nextStart, nextEnd, nextAnnual, nextUsed, new Date().toISOString(), empId);
+      const updated = ctx.tenantDb.prepare('SELECT * FROM employees WHERE employee_id = ?').get(empId);
+      logTenantAudit(ctx.tenantDb, ctx.auth.email || ctx.auth.employeeId, 'EMPLOYEE_UPDATED', `${empId} - ${nextName} (CL ${nextUsed}/${nextAnnual})`);
+      scheduleOrgGoogleSheetSync(ctx.state.tenantCode, 'employee_updated');
+      return sendJson(res, 200, { ok: true, employee: sanitizeEmployeeRow(updated), message: 'Employee updated successfully.' });
+    }
+
     const empDeleteMatch = pathname.match(/^\/api\/tenant\/employees\/([^/]+)$/);
     if (empDeleteMatch && method === 'DELETE') {
       const ctx = requireTenantAuth(req, res, ['tenant_admin']);
@@ -829,7 +855,7 @@ async function handleRequest(req, res) {
       const dateFilter = url.searchParams.get('date');
       const empFilter = url.searchParams.get('employeeId');
       let sql = `
-        SELECT a.*, e.name as employee_name, e.department, e.role as employee_role
+        SELECT a.*, e.name as employee_name, e.mobile as employee_mobile, e.department, e.role as employee_role
         FROM attendance a
         LEFT JOIN employees e ON e.employee_id = a.employee_id
         WHERE 1=1
@@ -969,7 +995,7 @@ async function handleRequest(req, res) {
       if (!ctx) return;
       if (!requireActiveTenant(res, ctx.state)) return;
       const body = await readJsonBody(req);
-      const allowedKeys = ['officeStart', 'officeEnd', 'relaxationMinutes', 'selfieRequired', 'deviceLockEnabled'];
+      const allowedKeys = ['officeStart', 'officeEnd', 'relaxationMinutes', 'selfieRequired', 'deviceLockEnabled', 'lateApprovalRequired'];
       const stmt = ctx.tenantDb.prepare(
         'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
       );

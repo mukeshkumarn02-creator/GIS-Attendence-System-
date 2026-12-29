@@ -17,6 +17,14 @@ function fmtTimeIST(val) {
   }
   return s || '—';
 }
+function sendLateWhatsApp(empId, empName, empMobile, dateStr, inTime, lateMin, orgName) {
+  const digits = String(empMobile || '').replace(/\D/g, '');
+  const waNum = digits.length === 10 ? `91${digits}` : digits;
+  const msg = `⚠️ *Late Arrival Alert — ${orgName || 'Attendance'}*\n\nDear *${empName}* (${empId}),\nDate: *${fmtDateIN(dateStr)}*\nCheck-In Time: *${fmtTimeIST(inTime)} IST*\nLate By: *${lateMin || 0} min*\n\nPlease report on time.`;
+  const url = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank');
+}
+
 async function api(path, opts = {}) {
   return await window.gisApi(path, opts, token);
 }
@@ -72,9 +80,10 @@ async function loadAll() {
             (a) => `<div class="item">
               <strong>${esc(a.employee_id)} — ${esc(a.employee_name || '')}</strong>
               <div class="muted">${esc(fmtDateIN(a.date))} • In: ${esc(a.in_time ? fmtTimeIST(a.in_time) : '—')} (${a.late_minutes} min late)</div>
-              <div style="display:flex;gap:8px;margin-top:6px">
+              <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
                 <button class="btn-ok" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
                 <button class="btn-bad" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>
+                <button class="btn-ok" style="background:#16a34a" onclick="sendLateWhatsApp('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)},'${esc(dash.tenant.orgName)}')">💬 WhatsApp Alert</button>
               </div>
             </div>`
           )

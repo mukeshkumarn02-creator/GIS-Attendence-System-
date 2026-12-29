@@ -341,12 +341,13 @@ function createTenantSS(orgName, orgType, tenantCode, ownerEmail) {
 
   // Default settings
   var settingsSh = ss.getSheetByName('Settings');
-  settingsSh.getRange(2, 1, 5, 2).setValues([
+  settingsSh.getRange(2, 1, 6, 2).setValues([
     ['officeStart', '10:00'],
     ['officeEnd', '16:00'],
     ['relaxationMinutes', '10'],
     ['selfieRequired', 'false'],
-    ['deviceLockEnabled', 'true']
+    ['deviceLockEnabled', 'true'],
+    ['lateApprovalRequired', 'false']
   ]);
 
   return { ss: ss, id: id, url: ss.getUrl(), name: ss.getName() };
@@ -453,7 +454,8 @@ function readSettings(tenantSS) {
     officeEnd: '16:00',
     relaxationMinutes: '10',
     selfieRequired: 'false',
-    deviceLockEnabled: 'true'
+    deviceLockEnabled: 'true',
+    lateApprovalRequired: 'false'
   };
   rows.forEach(function (r) {
     if (r.key) out[String(r.key)] = String(r.value);
@@ -511,13 +513,18 @@ function evaluatePolicy(rec, emp, settings) {
   var lateApprovalIn = String(rec.late_approval || '');
   var approved = lateApprovalIn === 'Approved';
   var rejected = lateApprovalIn === 'Rejected';
-  var status = late && !approved ? (rejected ? 'Late rejected' : 'Pending approval') : (halfCL ? 'Half CL' : 'Present');
+  var approvalRequired = String(settings.lateApprovalRequired || 'false') === 'true';
+  var status = late && approvalRequired && !approved
+    ? (rejected ? 'Late rejected' : 'Pending approval')
+    : (halfCL ? 'Half CL' : 'Present');
   return {
     status: status,
     halfCL: halfCL,
     lateMinutes: arrival === null || start === null ? 0 : Math.max(0, arrival - (start + grace)),
     overtimeMinutes: departure === null || end === null ? 0 : Math.max(0, departure - end),
-    lateApproval: late ? (approved ? 'Approved' : (rejected ? 'Rejected' : 'Pending')) : 'Not required',
+    lateApproval: late && approvalRequired
+      ? (approved ? 'Approved' : (rejected ? 'Rejected' : 'Pending'))
+      : 'Not required',
     earlyCheckout: early,
     needsEarlyConfirmation: early && !halfCL
   };
@@ -704,6 +711,7 @@ function buildLeaveReport(tenantSS, month) {
     return {
       employeeId: eid,
       name: String(e.name),
+      mobile: String(e.mobile || ''),
       role: String(e.role || 'Employee'),
       department: String(e.department || ''),
       status: String(e.status || 'Active'),
@@ -1040,6 +1048,26 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, message: 'Device binding reset for ' + targetId };
     }
 
+    var mEditEmp = pathname.match(/^\/api\/tenant\/employees\/([^/]+)$/);
+    if (mEditEmp && method === 'PUT') {
+      if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
+      var eId = decodeURIComponent(mEditEmp[1]).toUpperCase();
+      var eRow = readTable(tenantSS, 'Employees').find(function (e) { return String(e.employee_id).toUpperCase() === eId; });
+      if (!eRow) return fail(404, 'Employee not found.');
+      if (body.name !== undefined && String(body.name).trim()) eRow.name = String(body.name).trim();
+      if (body.mobile !== undefined) eRow.mobile = String(body.mobile).trim();
+      if (body.role !== undefined) eRow.role = String(body.role).trim();
+      if (body.department !== undefined) eRow.department = String(body.department).trim();
+      if (body.shiftStart !== undefined && String(body.shiftStart).trim()) eRow.shift_start = "'" + String(body.shiftStart).trim();
+      if (body.shiftEnd !== undefined && String(body.shiftEnd).trim()) eRow.shift_end = "'" + String(body.shiftEnd).trim();
+      if (body.annualCL !== undefined && isFinite(Number(body.annualCL))) eRow.annual_cl = Math.max(0, Number(body.annualCL));
+      if (body.usedCL !== undefined && isFinite(Number(body.usedCL))) eRow.used_cl = Math.max(0, Number(body.usedCL));
+      eRow.updated_at = new Date().toISOString();
+      updateRowObj(tenantSS, 'Employees', TENANT_TABS.Employees, eRow._rowIndex, eRow);
+      refreshTenantDerivedTabs(tenantRow, tenantSS);
+      return { ok: true, employee: sanitizeEmployee(eRow), message: 'Employee updated successfully.' };
+    }
+
     var mAccess = pathname.match(/^\/api\/tenant\/employees\/([^/]+)\/access$/);
     if (mAccess && method === 'PUT') {
       if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
@@ -1109,6 +1137,7 @@ function routeRequest(method, pathname, query, body, token) {
         var e = empMap[String(a.employee_id)] || {};
         a.date = String(a.date).slice(0, 10);
         a.employee_name = e.name || '';
+        a.employee_mobile = e.mobile || '';
         a.department = e.department || '';
         return a;
       });

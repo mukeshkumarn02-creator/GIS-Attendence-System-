@@ -323,9 +323,32 @@ async function loadDashboard() {
   $('dashStats').innerHTML = items.map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
 }
 
+function formatWhatsAppNumber(mobile) {
+  const digits = String(mobile || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
+function openWhatsApp(mobile, message) {
+  const num = formatWhatsAppNumber(mobile);
+  const encoded = encodeURIComponent(message);
+  const url = num ? `https://wa.me/${num}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  window.open(url, '_blank');
+}
+
+function sendLateWhatsAppAlert(empId, empName, empMobile, dateStr, inTime, lateMin) {
+  const msg = `⚠️ *Late Arrival Alert — ${tenant?.orgName || 'Attendance'}*\n\nDear *${empName}* (${empId}),\nDate: *${fmtDateIN(dateStr)}*\nCheck-In Time: *${fmtTimeIST(inTime, true)} IST*\nLate By: *${lateMin || 0} min*\n\nPlease report on time. Contact admin if you have a valid reason.`;
+  openWhatsApp(empMobile, msg);
+}
+
+let cachedEmployees = [];
+let cachedLeaveReportRows = [];
+
 async function loadEmployees() {
   const data = await api('/api/tenant/employees');
   const emps = data.employees || [];
+  cachedEmployees = emps;
   const active = emps.filter((e) => String(e.status).toLowerCase() === 'active').length;
   const bound = emps.filter((e) => e.deviceBound).length;
   const totalCl = emps.reduce((s, e) => s + Number(e.annualCL || 0), 0);
@@ -358,6 +381,7 @@ async function loadEmployees() {
             <td>${e.deviceBound ? `<span class="badge b-ok">Bound</span>` : `<span class="badge b-warn">Unbound</span>`}</td>
             <td>${e.usedCL} / ${e.annualCL}</td>
             <td style="display:flex;gap:4px;flex-wrap:wrap">
+              <button class="btn-pri btn-sm" onclick="editEmployee('${esc(e.employeeId)}')">Edit / CL</button>
               <button class="btn-ok btn-sm" onclick="copyEmpLogin('${esc(e.employeeId)}','${esc(e.name)}')">Copy Login</button>
               <button class="btn-ghost btn-sm" onclick="toggleEmpLogin('${esc(e.employeeId)}', ${isActive ? 'false' : 'true'})">${isActive ? 'Block Login' : 'Allow Login'}</button>
               <button class="btn-ghost btn-sm" onclick="changeEmpPin('${esc(e.employeeId)}')">Set PIN</button>
@@ -387,6 +411,7 @@ $('addEmpBtn').onclick = async () => {
         mobile: $('empMobile').value.trim(),
         shiftStart: $('empStart').value.trim(),
         shiftEnd: $('empEnd').value.trim(),
+        annualCL: Number($('empAnnualCL')?.value || 12),
         adminEnabled: $('empAdmin').value === '1',
       }),
     });
@@ -448,6 +473,47 @@ async function toggleEmpAdmin(id, enable) {
       body: JSON.stringify({ adminEnabled: enable }),
     });
     showMsg($('empMsg'), enable ? `Mobile Admin App access GRANTED to ${id}.` : `Mobile Admin App access REMOVED from ${id}.`);
+    loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
+}
+
+async function editEmployee(id) {
+  const emp = cachedEmployees.find((x) => x.employeeId === id);
+  if (!emp) return;
+  const name = prompt(`Edit Name for ${id}:`, emp.name);
+  if (name === null) return;
+  const mobile = prompt(`Edit Mobile No for ${id}:`, emp.mobile || '');
+  if (mobile === null) return;
+  const role = prompt(`Edit Role for ${id}:`, emp.role || 'Employee');
+  if (role === null) return;
+  const department = prompt(`Edit Department for ${id}:`, emp.department || '');
+  if (department === null) return;
+  const annualCL = prompt(`Edit Total Annual CL for ${id}:`, String(emp.annualCL ?? 12));
+  if (annualCL === null) return;
+  const usedCL = prompt(`Edit Used CL for ${id}:`, String(emp.usedCL ?? 0));
+  if (usedCL === null) return;
+  const shiftStart = prompt(`Shift Start (IST HH:mm) for ${id}:`, fmtTimeIST(emp.shiftStart || '10:00'));
+  if (shiftStart === null) return;
+  const shiftEnd = prompt(`Shift End (IST HH:mm) for ${id}:`, fmtTimeIST(emp.shiftEnd || '16:00'));
+  if (shiftEnd === null) return;
+
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: name.trim(),
+        mobile: mobile.trim(),
+        role: role.trim(),
+        department: department.trim(),
+        annualCL: Number(annualCL),
+        usedCL: Number(usedCL),
+        shiftStart: shiftStart.trim(),
+        shiftEnd: shiftEnd.trim(),
+      }),
+    });
+    showMsg($('empMsg'), `Updated ${id} (${name.trim()}) • CL: ${usedCL}/${annualCL}.`);
     loadEmployees();
   } catch (e) {
     showMsg($('empMsg'), e.message, true);
@@ -536,8 +602,13 @@ async function loadAttendance(dateFilter = '') {
               ${
                 a.late_approval === 'Pending'
                   ? `<button class="btn-ok btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Approved')">Approve</button>
-                     <button class="btn-bad btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>`
-                  : `<span class="muted">${esc(a.late_approval)}</span>`
+                     <button class="btn-bad btn-sm" onclick="reviewLate('${esc(a.employee_id)}','${esc(a.date)}','Rejected')">Reject</button>
+                     <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬 WhatsApp</button>`
+                  : `<span class="muted">${esc(a.late_approval)}</span>${
+                      Number(a.late_minutes || 0) > 0
+                        ? ` <button class="btn-ghost btn-sm" onclick="sendLateWhatsAppAlert('${esc(a.employee_id)}','${esc(a.employee_name || '')}','${esc(a.employee_mobile || '')}','${esc(a.date)}','${esc(a.in_time || '')}',${Number(a.late_minutes || 0)})">💬</button>`
+                        : ''
+                    }`
               }
             </td>
           </tr>`
@@ -598,6 +669,7 @@ async function loadLeaveReport(month = '') {
     .join('');
 
   const rows = data.rows || [];
+  cachedLeaveReportRows = rows;
   $('lrBody').innerHTML = rows.length
     ? rows
         .map(
@@ -614,10 +686,56 @@ async function loadLeaveReport(month = '') {
             <td>${r.presentDays}</td>
             <td>${r.lateCount}</td>
             <td>${r.absentDays}</td>
+            <td style="display:flex;gap:4px;flex-wrap:wrap">
+              <button class="btn-ghost btn-sm" onclick="printEmployeeReport('${esc(r.employeeId)}')">🖨️ Print</button>
+              <button class="btn-ok btn-sm" onclick="whatsappEmployeeReport('${esc(r.employeeId)}')">💬 WhatsApp</button>
+            </td>
           </tr>`
         )
         .join('')
-    : `<tr><td colspan="12" class="muted" style="text-align:center">No employees enrolled yet.</td></tr>`;
+    : `<tr><td colspan="13" class="muted" style="text-align:center">No employees enrolled yet.</td></tr>`;
+}
+
+function whatsappEmployeeReport(empId) {
+  const r = cachedLeaveReportRows.find((x) => x.employeeId === empId);
+  if (!r) return;
+  const period = $('lrMonth').value ? $('lrMonth').value : 'All Time';
+  const msg = `📊 *Employee Attendance & Leave Report*\n*${tenant?.orgName || 'Organization'}* (${tenant?.tenantCode || ''})\nPeriod: *${period}*\n\n👤 *${r.name}* (${r.employeeId})\nRole: ${r.role}${r.department ? ` / ${r.department}` : ''}\n\n✅ Present Days: *${r.presentDays}*\n❌ Absent Days: *${r.absentDays}*\n⏰ Late Count: *${r.lateCount}*\n🌓 Half CL Count: *${r.halfCLCount}*\n\n📅 Annual CL: *${r.annualCL}*\n📉 Used CL: *${r.usedCL}*\n💚 Remaining CL: *${r.remainingCL}*\nApproved Leaves: *${r.approvedLeaves} (${r.approvedLeaveDays}d)*\nPending Leaves: *${r.pendingLeaves} (${r.pendingLeaveDays}d)*\n\nGenerated on ${fmtDateTimeIN(new Date().toISOString())}`;
+  openWhatsApp(r.mobile || '', msg);
+}
+
+function printEmployeeReport(empId) {
+  const r = cachedLeaveReportRows.find((x) => x.employeeId === empId);
+  if (!r) return;
+  const period = $('lrMonth').value ? $('lrMonth').value : 'All Time';
+  const win = window.open('', '_blank', 'width=760,height=600');
+  if (!win) return alert('Please allow popups to print the employee report.');
+  win.document.write(`<!doctype html><html><head><title>Report - ${esc(r.name)}</title>
+  <style>body{font-family:system-ui,sans-serif;padding:28px;color:#0f172a}h1{margin:0 0 4px;font-size:22px}.sub{color:#475569;margin-bottom:18px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:9px 12px;text-align:left}th{background:#f1f5f9}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.box{background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:8px}@media print{button{display:none}}</style>
+  </head><body>
+  <h1>${esc(tenant?.orgName || 'Organization')}</h1>
+  <div class="sub">${esc(tenant?.orgType || 'School')} • Code: ${esc(tenant?.tenantCode || '')} • Period: <strong>${esc(period)}</strong> • Generated: ${esc(fmtDateTimeIN(new Date().toISOString()))}</div>
+  <div class="grid">
+    <div class="box"><strong>Employee Name:</strong> ${esc(r.name)}<br/><strong>Employee ID:</strong> ${esc(r.employeeId)}</div>
+    <div class="box"><strong>Role / Dept:</strong> ${esc(r.role)} / ${esc(r.department || '—')}<br/><strong>Mobile:</strong> ${esc(r.mobile || '—')}</div>
+  </div>
+  <table>
+    <tr><th>Metric</th><th>Value</th></tr>
+    <tr><td>Present Days</td><td><strong>${r.presentDays}</strong></td></tr>
+    <tr><td>Absent Days</td><td><strong>${r.absentDays}</strong></td></tr>
+    <tr><td>Late Arrivals</td><td><strong>${r.lateCount}</strong></td></tr>
+    <tr><td>Half CL Count</td><td><strong>${r.halfCLCount}</strong></td></tr>
+    <tr><td>Annual CL</td><td><strong>${r.annualCL}</strong></td></tr>
+    <tr><td>Used CL</td><td><strong>${r.usedCL}</strong></td></tr>
+    <tr><td>Remaining CL</td><td><strong>${r.remainingCL}</strong></td></tr>
+    <tr><td>Approved Leaves</td><td>${r.approvedLeaves} (${r.approvedLeaveDays} days)</td></tr>
+    <tr><td>Pending Leaves</td><td>${r.pendingLeaves} (${r.pendingLeaveDays} days)</td></tr>
+    <tr><td>Rejected Leaves</td><td>${r.rejectedLeaves}</td></tr>
+  </table>
+  <p style="margin-top:24px;text-align:right"><button onclick="window.print()" style="padding:8px 18px;font-size:14px;cursor:pointer">🖨️ Print Report</button></p>
+  </body></html>`);
+  win.document.close();
+  win.focus();
 }
 
 $('lrFilterBtn').onclick = () => loadLeaveReport($('lrMonth').value);
@@ -692,6 +810,7 @@ async function loadSettings() {
   $('setEnd').value = s.officeEnd || '16:00';
   $('setGrace').value = s.relaxationMinutes || '10';
   $('setLock').value = s.deviceLockEnabled === 'false' ? 'false' : 'true';
+  if ($('setLateApproval')) $('setLateApproval').value = s.lateApprovalRequired === 'true' ? 'true' : 'false';
   if (tenant && $('setGsheetWebhook')) {
     $('setGsheetWebhook').value = tenant.gsheetWebhookUrl || '';
   }
@@ -707,6 +826,7 @@ $('saveSettingsBtn').onclick = async () => {
         officeEnd: $('setEnd').value.trim(),
         relaxationMinutes: $('setGrace').value,
         deviceLockEnabled: $('setLock').value === 'true',
+        lateApprovalRequired: $('setLateApproval') ? $('setLateApproval').value === 'true' : false,
       }),
     });
     showMsg($('setMsg'), 'Settings saved.');
@@ -761,6 +881,26 @@ function renderPlan() {
       return `<div class="feat-item"><span>${esc(k)}</span><span class="badge ${locked ? 'b-bad' : 'b-ok'}">${esc(v)}</span></div>`;
     })
     .join('');
+}
+
+// PWA Install / Download App button
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = $('installAppBtn');
+  if (btn) btn.classList.remove('hidden');
+});
+if ($('installAppBtn')) {
+  $('installAppBtn').onclick = async () => {
+    if (!deferredInstallPrompt) {
+      return alert('In Chrome/Edge, click the Install icon in the address bar (or Menu → Save and share → Install page as app).');
+    }
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $('installAppBtn').classList.add('hidden');
+  };
 }
 
 if (token) {

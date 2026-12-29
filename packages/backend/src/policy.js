@@ -54,8 +54,9 @@ function evaluateAttendancePolicy(record, employee = {}, settings = {}) {
   const approved = lateApprovalInput === 'Approved';
   const rejected = lateApprovalInput === 'Rejected';
 
+  const approvalRequired = String(settings.lateApprovalRequired ?? 'true') !== 'false';
   const status =
-    late && !approved
+    late && approvalRequired && !approved
       ? rejected
         ? 'Late rejected'
         : 'Pending approval'
@@ -71,7 +72,7 @@ function evaluateAttendancePolicy(record, employee = {}, settings = {}) {
     halfCL,
     lateMinutes,
     overtimeMinutes,
-    lateApproval: late ? (approved ? 'Approved' : rejected ? 'Rejected' : 'Pending') : 'Not required',
+    lateApproval: late && approvalRequired ? (approved ? 'Approved' : rejected ? 'Rejected' : 'Pending') : 'Not required',
     earlyCheckout: early,
     needsEarlyConfirmation: early && !halfCL,
   };
