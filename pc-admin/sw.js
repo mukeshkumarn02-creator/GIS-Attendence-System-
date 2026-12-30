@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gis-pc-admin-v7';
+const CACHE_NAME = 'gis-pc-admin-v8';
 const STATIC_ASSETS = ['./icon-192.png', './icon-512.png', './login-banner.jpg', './styles.css'];
 
 self.addEventListener('install', (e) => {

@@ -122,12 +122,32 @@ function showMsg(el, text, isErr = false, popup = true) {
   }
 }
 
+function setBusyBanner(text) {
+  let el = $('gisBusyToast');
+  if (!text) {
+    if (el) el.style.display = 'none';
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'gisBusyToast';
+    el.style.cssText = 'position:fixed;top:16px;right:16px;z-index:100001;background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.35);border-left:4px solid #38bdf8;';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.display = 'block';
+}
+
 async function api(path, opts = {}) {
+  const isWrite = String(opts.method || 'GET').toUpperCase() !== 'GET';
+  if (isWrite) setBusyBanner('⏳ Processing request... Please wait.');
   try {
     return await window.gisApi(path, opts, token);
   } catch (err) {
     if (err.status === 401 && token) logout();
     throw err;
+  } finally {
+    if (isWrite) setBusyBanner('');
   }
 }
 
@@ -891,6 +911,7 @@ $('addEmpBtn').onclick = async () => {
       Org Code: <code>${esc(tenant.tenantCode)}</code> · Employee ID: <code>${esc(newId)}</code> · PIN: <code>${esc(newPin)}</code><br/>
       Employee App Link: <a href="${esc(appUrl)}" target="_blank" style="color:#93c5fd">${esc(appUrl)}</a>
     </div>`;
+    showCenterPopup(`✅ Employee ${newName} (${newId}) successfully added!\nOrg Code: ${tenant.tenantCode}\nPIN: ${newPin}`, false);
     $('empId').value = '';
     $('empName').value = '';
     loadEmployees();
@@ -1061,13 +1082,26 @@ async function editEmployee(id) {
 }
 
 async function resetDevice(id) {
-  await api(`/api/tenant/employees/${encodeURIComponent(id)}/reset-device`, { method: 'POST' });
-  loadEmployees();
+  if (!confirm(`Reset bound mobile device for ${id}?\n\nPurane phone se employee auto-logout ho jayega aur naye phone par login kar sakega.`)) return;
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}/reset-device`, { method: 'POST' });
+    if (window.gisClearCache) window.gisClearCache();
+    showMsg($('empMsg'), `✅ Device reset successful for ${id}! Ab employee naye phone par login kar sakta hai (purana phone auto-logout ho jayega).`);
+    await loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
 }
 async function delEmployee(id) {
-  if (!confirm(`Delete ${id}?`)) return;
-  await api(`/api/tenant/employees/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  loadEmployees();
+  if (!confirm(`Delete employee ${id}?`)) return;
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (window.gisClearCache) window.gisClearCache();
+    showMsg($('empMsg'), `✅ Employee ${id} deleted successfully.`);
+    await loadEmployees();
+  } catch (e) {
+    showMsg($('empMsg'), e.message, true);
+  }
 }
 
 $('useGpsBtn').onclick = () => {
@@ -1162,8 +1196,13 @@ $('addZoneBtn').onclick = async () => {
 };
 
 async function delZone(id) {
-  await api(`/api/tenant/zones/${id}`, { method: 'DELETE' });
-  loadZones();
+  try {
+    await api(`/api/tenant/zones/${id}`, { method: 'DELETE' });
+    showMsg($('zoneMsg'), `✅ GPS Zone #${id} deleted.`);
+    await loadZones();
+  } catch (e) {
+    showMsg($('zoneMsg'), e.message, true);
+  }
 }
 
 async function loadAttendance(dateFilter = '') {
@@ -1257,11 +1296,16 @@ $('saveManualBtn').onclick = async () => {
 };
 
 async function reviewLate(empId, date, decision) {
-  await api('/api/tenant/attendance/review-late', {
-    method: 'POST',
-    body: JSON.stringify({ employeeId: empId, date, decision, note: `${decision} from PC Admin` }),
-  });
-  loadAttendance($('attFilterDate').value);
+  try {
+    await api('/api/tenant/attendance/review-late', {
+      method: 'POST',
+      body: JSON.stringify({ employeeId: empId, date, decision, note: `${decision} from PC Admin` }),
+    });
+    showMsg($('attMsg'), `✅ Late request for ${empId} (${fmtDateIN(date)}) ${decision}.`);
+    await loadAttendance($('attFilterDate').value);
+  } catch (e) {
+    showMsg($('attMsg'), e.message, true);
+  }
 }
 
 async function loadLeaveReport(month = '') {
@@ -2116,7 +2160,7 @@ window.addEventListener('focus', () => {
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker
-    .register('./sw.js?v=7')
+    .register('./sw.js?v=8')
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }
