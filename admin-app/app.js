@@ -161,11 +161,11 @@ function renderDateWiseAttendance(targetDate) {
 async function loadAll() {
   try {
     const [dash, att, lv, empsRes, zonesRes] = await Promise.all([
-      api('/api/tenant/dashboard'),
-      api('/api/tenant/attendance'),
-      api('/api/tenant/leaves'),
-      api('/api/tenant/employees').catch(() => ({ employees: [] })),
-      api('/api/tenant/zones').catch(() => ({ zones: [] })),
+      api('/api/tenant/dashboard', { noCache: true }),
+      api('/api/tenant/attendance', { noCache: true }),
+      api('/api/tenant/leaves', { noCache: true }),
+      api('/api/tenant/employees', { noCache: true }).catch(() => ({ employees: [] })),
+      api('/api/tenant/zones', { noCache: true }).catch(() => ({ zones: [] })),
     ]);
     cachedAdminAtt = att.attendance || [];
     cachedOrgName = dash.tenant.orgName || '';
@@ -343,7 +343,10 @@ async function resetStaffDevice(empId) {
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
+  navigator.serviceWorker
+    .register('./sw.js?v=6')
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
 }
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {

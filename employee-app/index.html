@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Employee GPS Attendance App</title>
-  <link rel="manifest" href="manifest.json?v=3" />
-  <link rel="icon" href="icon-192.png?v=3" />
-  <link rel="apple-touch-icon" href="icon-192.png?v=3" />
+  <link rel="manifest" href="manifest.json?v=6" />
+  <link rel="icon" href="icon-192.png?v=6" />
+  <link rel="apple-touch-icon" href="icon-192.png?v=6" />
   <meta name="theme-color" content="#2563eb" />
   <style>
     :root { --bg:#eef4fb; --card:#fff; --line:#d8e3f0; --txt:#0f172a; --mut:#64748b; --pri:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
@@ -35,6 +35,8 @@
     .msg { margin-top:10px; padding:10px 12px; border-radius:10px; font-size:13px; }
     .msg.err { background:#fee2e2; color:#991b1b; }
     .msg.ok { background:#dcfce7; color:#166534; }
+    .loc-box { margin-top:8px; padding:9px 11px; border-radius:11px; font-size:12px; line-height:1.45; border:1px solid var(--line); background:#f8fafc; color:#1e293b; }
+    .loc-box.office { background:#eff6ff; border-color:#bfdbfe; color:#1e3a8a; }
     .hist-item { padding:10px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; font-size:13px; }
     .hist-item:last-child { border-bottom:none; }
   </style>
@@ -89,13 +91,14 @@
           <option value="">Auto (Nearest Enabled Center)</option>
         </select>
         <canvas id="radarCanvas"></canvas>
-        <div id="geoDetail" class="muted" style="margin-top:8px">Tap "Refresh GPS" to get your current location.</div>
+        <div id="officeLocBox" class="loc-box office">🏢 <strong>Software / Center Location:</strong> Loading from server…</div>
+        <div id="geoDetail" class="loc-box">📱 <strong>Your Live Phone GPS:</strong> Tap "Sync Location &amp; Refresh GPS" to get live coordinates.</div>
         <div class="row" style="margin-top:10px">
-          <button id="refreshGpsBtn" class="btn-ghost">Refresh GPS</button>
+          <button id="refreshGpsBtn" class="btn-ghost" type="button">🔄 Sync Location &amp; Refresh GPS</button>
         </div>
         <div class="row" style="margin-top:10px">
-          <button id="checkInBtn" class="btn-ok">✅ Check In</button>
-          <button id="checkOutBtn" class="btn-bad">🚪 Check Out</button>
+          <button id="checkInBtn" class="btn-ok" type="button">✅ Check In</button>
+          <button id="checkOutBtn" class="btn-bad" type="button">🚪 Check Out</button>
         </div>
         <div id="actionMsg"></div>
       </div>
@@ -119,9 +122,13 @@
         <div id="histSummary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px"></div>
         <div id="histList" style="margin-top:10px;max-height:380px;overflow-y:auto"></div>
       </div>
+
+      <div class="muted" style="text-align:center;font-size:11px;padding:6px 0 12px">
+        Powered by <strong>SoumyaInfotech</strong> | Contact for Support: <strong>9776016457</strong> | Web: <a href="https://www.stardot.co.in" target="_blank">www.stardot.co.in</a>
+      </div>
     </div>
   </div>
-  <script src="../apps-config.js"></script>
-  <script src="app.js"></script>
+  <script src="../apps-config.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

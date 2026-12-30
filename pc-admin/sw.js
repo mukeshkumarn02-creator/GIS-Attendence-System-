@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gis-pc-admin-v2';
+const CACHE_NAME = 'gis-pc-admin-v6';
 const STATIC_ASSETS = ['./icon-192.png', './icon-512.png', './login-banner.jpg', './styles.css'];
 
 self.addEventListener('install', (e) => {
@@ -38,9 +38,9 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Network-first with cache fallback for HTML/JS/CSS so updates arrive fast
+  // Network-first (no-store) with cache fallback for HTML/JS/CSS so updates arrive immediately
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-store' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));

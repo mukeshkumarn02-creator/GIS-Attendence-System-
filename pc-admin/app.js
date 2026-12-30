@@ -1091,7 +1091,7 @@ $('useGpsBtn').onclick = () => {
 };
 
 async function loadZones() {
-  const data = await api('/api/tenant/zones');
+  const data = await api('/api/tenant/zones', { noCache: true });
   const zones = data.zones || [];
   const locked = zones.length >= 1;
   const addBtn = $('addZoneBtn');
@@ -2102,9 +2102,21 @@ if ($('resetBrandingBtn')) {
 
 applyCustomBranding();
 
+if ($('refreshZonesBtn')) {
+  $('refreshZonesBtn').onclick = () => loadZones();
+}
+window.addEventListener('focus', () => {
+  if (token && $('view-zones') && !$('view-zones').classList.contains('hidden')) {
+    loadZones().catch(() => {});
+  }
+});
+
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker
+    .register('./sw.js?v=6')
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
 }
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {

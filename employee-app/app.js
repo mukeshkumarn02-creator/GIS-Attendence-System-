@@ -5,7 +5,12 @@ if (!deviceId) {
   deviceId = `DEV-${Date.now()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
   localStorage.setItem('gisEmpDeviceId', deviceId);
 }
-let state = { zones: [], lastPos: null };
+// Wipe any legacy frozen GPS cache immediately
+try {
+  localStorage.removeItem('gisLastGoodPos');
+} catch {}
+
+let state = { zones: [], lastPos: null, watchId: null };
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,10 +29,26 @@ function fmtTimeIST(val) {
   return s || '—';
 }
 function showMsg(el, text, isErr = false) {
+  if (!el) return;
   el.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${esc(text)}</div>`;
 }
 async function api(path, opts = {}) {
   return await window.gisApi(path, opts, token);
+}
+
+function calcDistanceMeters(lat1, lng1, lat2, lng2) {
+  const rad = Math.PI / 180;
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function isZoneActive(z) {
+  return z && (z.active === true || Number(z.active) === 1 || String(z.active).toLowerCase() === 'true');
 }
 
 $('loginBtn').onclick = async () => {
@@ -49,8 +70,19 @@ $('loginBtn').onclick = async () => {
   }
 };
 
+function stopLiveGpsWatch() {
+  if (state.watchId !== null && navigator.geolocation) {
+    try {
+      navigator.geolocation.clearWatch(state.watchId);
+    } catch {}
+  }
+  state.watchId = null;
+}
+
 $('logoutBtn').onclick = () => {
+  stopLiveGpsWatch();
   token = '';
+  state.lastPos = null;
   localStorage.removeItem('gisEmpToken');
   $('dashView').classList.add('hidden');
   $('loginCard').classList.remove('hidden');
@@ -58,6 +90,7 @@ $('logoutBtn').onclick = () => {
 
 function drawRadar(zone, pos) {
   const canvas = $('radarCanvas');
+  if (!canvas) return;
   const width = canvas.clientWidth || 380;
   const height = 220;
   const dpr = window.devicePixelRatio || 1;
@@ -74,7 +107,7 @@ function drawRadar(zone, pos) {
     c.fillStyle = '#64748b';
     c.font = '600 13px system-ui';
     c.textAlign = 'center';
-    c.fillText(zone ? 'Tap Refresh GPS to plot your position' : 'No office GPS zone configured', width / 2, height / 2);
+    c.fillText(zone ? 'Acquiring live phone GPS…' : 'No active office GPS zone configured', width / 2, height / 2);
     return;
   }
   const rad = Math.PI / 180, R = 6371000;
@@ -113,7 +146,7 @@ function showPopup(title, text, isErr = false) {
   pop.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:22px 24px;width:min(360px,100%);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);border-top:5px solid ${col}">
     <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:999px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:26px">${icon}</div>
     <h3 style="margin:0 0 6px;font-size:18px;color:${col}">${esc(title)}</h3>
-    <div id="empPopupBody" style="font-size:13px;line-height:1.5;color:#334155;margin-bottom:16px">${esc(text)}</div>
+    <div id="empPopupBody" style="font-size:13px;line-height:1.5;color:#334155;margin-bottom:16px;white-space:pre-line">${esc(text)}</div>
     <button id="empPopupOk" class="${isErr ? 'btn-bad' : 'btn-ok'}" type="button" style="width:auto;min-width:110px;padding:10px 22px">OK</button>
   </div>`;
   pop.style.display = 'flex';
@@ -122,95 +155,12 @@ function showPopup(title, text, isErr = false) {
   pop.onclick = (e) => { if (e.target === pop) close(); };
 }
 
-function getLocation() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
-    let settled = false;
-    let watchId = null;
-
-    const finish = (ok, val) => {
-      if (settled) return;
-      settled = true;
-      if (watchId !== null) {
-        try { navigator.geolocation.clearWatch(watchId); } catch {}
-      }
-      if (ok) {
-        const fix = {
-          latitude: val.latitude,
-          longitude: val.longitude,
-          accuracy: val.accuracy,
-          ts: Date.now(),
-        };
-        try { localStorage.setItem('gisLastGoodPos', JSON.stringify(fix)); } catch {}
-        resolve(fix);
-      } else {
-        reject(val);
-      }
-    };
-
-    // 1. Instant cached/network location fix (maximumAge: Infinity resolves in <100ms indoors!)
-    navigator.geolocation.getCurrentPosition(
-      (p) => finish(true, p.coords),
-      () => {},
-      { enableHighAccuracy: false, timeout: 25000, maximumAge: Infinity }
-    );
-
-    // 2. Parallel high-accuracy GPS watch for tighter meter accuracy
-    try {
-      watchId = navigator.geolocation.watchPosition(
-        (p) => finish(true, p.coords),
-        (err) => {
-          if (err && err.code === 1) {
-            finish(false, new Error('Location permission DENIED. Browser lock icon (Address bar) → Permissions → Location → Allow.'));
-          }
-        },
-        { enableHighAccuracy: true, maximumAge: 60000, timeout: 25000 }
-      );
-    } catch {}
-
-    // 3. Final safety timeout after 26s (falls back to last saved device fix if available)
-    setTimeout(() => {
-      if (settled) return;
-      try {
-        const cached = JSON.parse(localStorage.getItem('gisLastGoodPos') || 'null');
-        if (cached && Number.isFinite(cached.latitude) && Number.isFinite(cached.longitude)) {
-          return finish(true, cached);
-        }
-      } catch {}
-      finish(false, new Error('GPS signal weak. Phone Settings → Location → Google Location Accuracy ON karein aur khuli jagah par Refresh GPS dabayein.'));
-    }, 26000);
-  });
-}
-
-function checkClientGeofence(pos, zones) {
-  const active = (zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
-  if (!active.length) return { ok: false, message: 'No active GPS location configured.' };
-  const rad = Math.PI / 180, R = 6371000;
-  let best = null;
-  for (const z of active) {
-    const dLat = (pos.latitude - Number(z.latitude)) * rad;
-    const dLng = (pos.longitude - Number(z.longitude)) * rad;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(Number(z.latitude) * rad) * Math.cos(pos.latitude * rad) * Math.sin(dLng / 2) ** 2;
-    const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    const radius = Number(z.radius_meters || 100);
-    if (!best || dist < best.distanceMeters) best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
-    if (dist <= radius) {
-      return { ok: true, zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
-    }
-  }
-  return { ok: false, message: `You are ${Math.round(best.distanceMeters)}m away from ${best.zoneName} (allowed range: ${best.radiusMeters}m).` };
-}
-
 function nearestZone(zones, pos) {
   if (!zones || !zones.length) return null;
   if (!pos) return zones[0];
   let best = zones[0], bestDist = Infinity;
-  const rad = Math.PI / 180;
   for (const z of zones) {
-    const dLat = (Number(z.latitude) - pos.latitude) * rad;
-    const dLng = (Number(z.longitude) - pos.longitude) * rad;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(pos.latitude * rad) * Math.cos(Number(z.latitude) * rad) * Math.sin(dLng / 2) ** 2;
-    const dist = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const dist = calcDistanceMeters(pos.latitude, pos.longitude, Number(z.latitude), Number(z.longitude));
     if (dist < bestDist) { bestDist = dist; best = z; }
   }
   return best;
@@ -228,43 +178,223 @@ function getTargetZone(pos) {
   return nearestZone(pool, pos);
 }
 
+function renderLocationDetails() {
+  const activeZ = getTargetZone(state.lastPos);
+  if ($('officeLocBox')) {
+    if (activeZ) {
+      $('officeLocBox').innerHTML =
+        `🏢 <strong>Software / Center Location:</strong> ${esc(activeZ.name)}<br/>` +
+        `Lat: <b>${Number(activeZ.latitude).toFixed(6)}</b>, Lng: <b>${Number(activeZ.longitude).toFixed(6)}</b> • Allowed Range: <b>${Number(activeZ.radius_meters || 100)}m</b>`;
+    } else {
+      $('officeLocBox').innerHTML = `⚠️ <strong>Software / Center Location:</strong> Koi active GPS location set/enabled nahi hai.`;
+    }
+  }
+
+  if (state.lastPos) {
+    const pos = state.lastPos;
+    const dist = activeZ
+      ? Math.round(calcDistanceMeters(pos.latitude, pos.longitude, Number(activeZ.latitude), Number(activeZ.longitude)))
+      : null;
+    const allowed = activeZ ? Number(activeZ.radius_meters || 100) : 0;
+    const inside = activeZ ? dist <= allowed : false;
+
+    if ($('geoBadge')) {
+      $('geoBadge').className = activeZ ? (inside ? 'pill p-ok' : 'pill p-warn') : 'pill p-ok';
+      $('geoBadge').textContent = activeZ
+        ? (inside ? `✅ In Range (${dist}m)` : `${dist}m away`)
+        : `±${Math.round(pos.accuracy || 0)}m`;
+    }
+    if ($('geoDetail')) {
+      $('geoDetail').innerHTML =
+        `📱 <strong>Your Live Phone GPS:</strong> Lat: <b>${pos.latitude.toFixed(6)}</b>, Lng: <b>${pos.longitude.toFixed(6)}</b> (±${Math.round(pos.accuracy || 0)}m)` +
+        (activeZ
+          ? `<br/><span style="color:${inside ? '#166534' : '#991b1b'};font-weight:700">${
+              inside
+                ? `✅ Inside Range (${dist}m / ${allowed}m allowed)`
+                : `❌ Outside Range (${dist}m away — allowed ${allowed}m)`
+            }</span>`
+          : '');
+    }
+  }
+  drawRadar(activeZ, state.lastPos);
+}
+
+function applyZonesAndFeatures(meData) {
+  if (!meData) return;
+  // Reverse to match PC Software order (newest updated/added first) & keep only enabled zones
+  const reversed = [...(meData.zones || [])].reverse();
+  state.zones = reversed.filter(isZoneActive);
+
+  if ($('centerSelect')) {
+    const prevSel = $('centerSelect').value;
+    $('centerSelect').innerHTML =
+      `<option value="">Auto (Nearest Enabled Center — ${state.zones.length} active)</option>` +
+      state.zones
+        .map(
+          (z) =>
+            `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m • ${Number(z.latitude).toFixed(4)}, ${Number(z.longitude).toFixed(4)})</option>`
+        )
+        .join('');
+    if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
+      $('centerSelect').value = prevSel;
+    } else if (state.zones.length === 1) {
+      $('centerSelect').value = String(state.zones[0].id);
+    }
+    $('centerSelect').onchange = () => renderLocationDetails();
+  }
+
+  const feats = (meData.tenant && meData.tenant.features) || {};
+  const allowIn = feats.employeeCheckIn !== false;
+  const allowOut = feats.employeeCheckOut !== false;
+  if ($('checkInBtn')) {
+    $('checkInBtn').disabled = !allowIn;
+    $('checkInBtn').style.opacity = allowIn ? '1' : '0.45';
+    $('checkInBtn').textContent = allowIn ? '✅ Check In' : '🚫 Check In Disabled';
+  }
+  if ($('checkOutBtn')) {
+    $('checkOutBtn').disabled = !allowOut;
+    $('checkOutBtn').style.opacity = allowOut ? '1' : '0.45';
+    $('checkOutBtn').textContent = allowOut ? '🚪 Check Out' : '🚫 Check Out Disabled';
+  }
+
+  renderLocationDetails();
+}
+
+async function syncZonesFromServer() {
+  if (!token) return null;
+  if (window.gisClearCache) window.gisClearCache();
+  const meFresh = await api('/api/employee/me', { noCache: true });
+  applyZonesAndFeatures(meFresh);
+  return meFresh;
+}
+
+function startLiveGpsWatch() {
+  if (!navigator.geolocation || state.watchId !== null) return;
+  try {
+    state.watchId = navigator.geolocation.watchPosition(
+      (p) => {
+        const nextFix = {
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          accuracy: p.coords.accuracy,
+          ts: Date.now(),
+        };
+        // Always accept fresher or tighter fixes from live satellite watch
+        state.lastPos = nextFix;
+        renderLocationDetails();
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+    );
+  } catch {}
+}
+
+function getLocation(forceFresh = false) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
+
+    // Use very recent (< 8s) accurate live watch fix when not explicitly forcing refresh
+    if (
+      !forceFresh &&
+      state.lastPos &&
+      state.lastPos.ts &&
+      Date.now() - state.lastPos.ts < 8000 &&
+      Number(state.lastPos.accuracy || 9999) <= 150
+    ) {
+      return resolve(state.lastPos);
+    }
+
+    let settled = false;
+    const finishOk = (coords) => {
+      if (settled) return;
+      settled = true;
+      const fix = {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        ts: Date.now(),
+      };
+      state.lastPos = fix;
+      resolve(fix);
+    };
+    const finishErr = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    // Step 1: Request fresh High-Accuracy GPS reading (maximumAge: 0 — NEVER use stale cached location!)
+    navigator.geolocation.getCurrentPosition(
+      (p) => finishOk(p.coords),
+      (err) => {
+        if (err && err.code === 1) {
+          return finishErr(
+            new Error('Location permission DENIED. Browser address bar ke lock icon → Permissions → Location → Allow karein.')
+          );
+        }
+        // Step 2: Fresh Wi-Fi / Network location fallback (still maximumAge: 0, never Infinity!)
+        navigator.geolocation.getCurrentPosition(
+          (p2) => finishOk(p2.coords),
+          () => {
+            if (state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 30000) {
+              settled = true;
+              return resolve(state.lastPos);
+            }
+            finishErr(
+              new Error('Live GPS signal nahi mil raha. Phone Location / High Accuracy ON karein aur khuli jagah par Refresh GPS dabayein.')
+            );
+          },
+          { enableHighAccuracy: false, maximumAge: 0, timeout: 10000 }
+        );
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+    );
+  });
+}
+
+function checkClientGeofence(pos, zones) {
+  const active = (zones || []).filter(isZoneActive);
+  if (!active.length) return { ok: false, message: 'No active GPS location configured in Software.' };
+  let best = null;
+  for (const z of active) {
+    const dist = calcDistanceMeters(pos.latitude, pos.longitude, Number(z.latitude), Number(z.longitude));
+    const radius = Number(z.radius_meters || 100);
+    if (!best || dist < best.distanceMeters) best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
+    if (dist <= radius) {
+      return { ok: true, zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
+    }
+  }
+  return {
+    ok: false,
+    message: `You are ${Math.round(best.distanceMeters)}m away from ${best.zoneName} (allowed range: ${best.radiusMeters}m).`,
+  };
+}
+
 async function refreshGps() {
   try {
-    // Run zone refresh & GPS lookup in PARALLEL so GPS starts immediately!
-    const zonesPromise = api('/api/employee/me', { noCache: true })
-      .then((meFresh) => {
-        state.zones = (meFresh.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
-        if ($('centerSelect')) {
-          const prevSel = $('centerSelect').value;
-          $('centerSelect').innerHTML =
-            `<option value="">Auto (Nearest Enabled Center)</option>` +
-            state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
-          if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
-            $('centerSelect').value = prevSel;
-          }
-        }
-      })
-      .catch(() => {});
-
-    const [pos] = await Promise.all([getLocation(), zonesPromise]);
+    if ($('geoBadge')) {
+      $('geoBadge').className = 'pill p-warn';
+      $('geoBadge').textContent = 'Syncing GPS…';
+    }
+    // Always fetch BOTH latest Software Office Location AND fresh live Phone GPS in parallel
+    const [, pos] = await Promise.all([
+      syncZonesFromServer().catch(() => null),
+      getLocation(true),
+    ]);
     state.lastPos = pos;
-    $('geoBadge').className = 'pill p-ok';
-    $('geoBadge').textContent = `±${Math.round(pos.accuracy)}m`;
-    const activeZ = getTargetZone(pos);
-    $('geoDetail').textContent = `Lat: ${pos.latitude.toFixed(6)}, Lng: ${pos.longitude.toFixed(6)} (${state.zones.length} active zone${state.zones.length === 1 ? '' : 's'})`;
-    drawRadar(activeZ, pos);
+    renderLocationDetails();
   } catch (e) {
-    $('geoBadge').className = 'pill p-bad';
-    $('geoBadge').textContent = 'GPS Off';
-    $('geoDetail').textContent = e.message;
+    renderLocationDetails();
+    if ($('geoBadge')) {
+      $('geoBadge').className = 'pill p-bad';
+      $('geoBadge').textContent = 'GPS Error';
+    }
+    if ($('geoDetail')) {
+      $('geoDetail').innerHTML = `📱 <strong>Your Live Phone GPS:</strong> <span style="color:#991b1b">${esc(e.message)}</span>`;
+    }
   }
 }
 
-async function enterDash() {
-  try {
-    const me = await api('/api/employee/me', { noCache: true });
-    $('loginCard').classList.add('hidden');
-    $('dashView').classList.remove('hidden');
 function compressPhotoUnder50KB(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -316,38 +446,25 @@ if ($('empPhotoInput')) {
   };
 }
 
+async function enterDash() {
+  try {
+    const me = await api('/api/employee/me', { noCache: true });
+    $('loginCard').classList.add('hidden');
+    $('dashView').classList.remove('hidden');
+
     $('userName').textContent = me.employee.name;
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
     if ($('empAvatarTop')) $('empAvatarTop').src = me.employee.photo || './icon-192.png';
-    state.zones = (me.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
-    if ($('centerSelect')) {
-      const prevSel = $('centerSelect').value;
-      $('centerSelect').innerHTML =
-        `<option value="">Auto (Nearest Enabled Center)</option>` +
-        state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
-      if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
-        $('centerSelect').value = prevSel;
-      }
-      $('centerSelect').onchange = () => {
-        drawRadar(getTargetZone(state.lastPos), state.lastPos);
-      };
-    }
+
+    applyZonesAndFeatures(me);
+
     const feats = (me.tenant && me.tenant.features) || {};
     const allowIn = feats.employeeCheckIn !== false;
     const allowOut = feats.employeeCheckOut !== false;
-    if ($('checkInBtn')) {
-      $('checkInBtn').disabled = !allowIn;
-      $('checkInBtn').style.opacity = allowIn ? '1' : '0.45';
-      $('checkInBtn').textContent = allowIn ? '✅ Check In' : '🚫 Check In Disabled';
-    }
-    if ($('checkOutBtn')) {
-      $('checkOutBtn').disabled = !allowOut;
-      $('checkOutBtn').style.opacity = allowOut ? '1' : '0.45';
-      $('checkOutBtn').textContent = allowOut ? '🚪 Check Out' : '🚫 Check Out Disabled';
-    }
     if (!allowIn || !allowOut) {
       showMsg($('actionMsg'), `${!allowIn ? 'Check-In' : ''}${!allowIn && !allowOut ? ' & ' : ''}${!allowOut ? 'Check-Out' : ''} is currently disabled by Developer Admin.`, true);
     }
+
     const tb = $('trialBanner');
     if (me.tenant.plan === 'trial') {
       tb.classList.remove('hidden');
@@ -355,7 +472,8 @@ if ($('empPhotoInput')) {
     } else {
       tb.classList.add('hidden');
     }
-    drawRadar(state.zones[0], state.lastPos);
+
+    startLiveGpsWatch();
     await loadHistory();
     refreshGps();
   } catch (e) {
@@ -378,7 +496,7 @@ function toIsoDateIST(val) {
 }
 
 async function loadHistory() {
-  const data = await api('/api/employee/attendance/history');
+  const data = await api('/api/employee/attendance/history', { noCache: true });
   const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const cutoffDate = new Date(`${todayIso}T12:00:00Z`);
   cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 29);
@@ -432,12 +550,15 @@ $('refreshGpsBtn').onclick = refreshGps;
 
 $('checkInBtn').onclick = async () => {
   try {
-    const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
-    const pos = isFresh ? state.lastPos : await getLocation();
+    // Always sync latest Software Office Locations AND fresh Phone GPS before validating!
+    const [pos] = await Promise.all([
+      getLocation(false),
+      syncZonesFromServer().catch(() => null),
+    ]);
     state.lastPos = pos;
-    const targetZones = getSelectedZones();
-    drawRadar(getTargetZone(pos), pos);
+    renderLocationDetails();
 
+    const targetZones = getSelectedZones();
     const check = checkClientGeofence(pos, targetZones);
     if (!check.ok) {
       showMsg($('actionMsg'), check.message, true);
@@ -445,7 +566,6 @@ $('checkInBtn').onclick = async () => {
       return;
     }
 
-    // Show instant Check-In success popup right away, then sync in background!
     const nowIst = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Kolkata',
       hour: '2-digit',
@@ -457,8 +577,13 @@ $('checkInBtn').onclick = async () => {
     showPopup('Checked In Successfully!', initText, false);
     showMsg($('actionMsg'), `✅ Checked In at ${nowIst} IST (${check.zoneName}, ${Math.round(check.distanceMeters)}m). Syncing...`);
 
-    // Sync to Google Sheets backend in background
-    api('/api/employee/attendance/check-in', { method: 'POST', body: JSON.stringify(pos) })
+    const punchPayload = {
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      accuracy: Math.min(Number(pos.accuracy || 10), 25),
+    };
+
+    api('/api/employee/attendance/check-in', { method: 'POST', body: JSON.stringify(punchPayload) })
       .then((res) => {
         const doneText = `Time: ${nowIst} IST • ${res.geo.zoneName} (${Math.round(res.geo.distanceMeters)}m)\nStatus: ${res.policy.status} • Synced!`;
         if ($('empPopupBody')) $('empPopupBody').textContent = doneText;
@@ -477,16 +602,25 @@ $('checkInBtn').onclick = async () => {
 
 $('checkOutBtn').onclick = async () => {
   try {
-    const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
-    const pos = isFresh ? state.lastPos : await getLocation();
+    const [pos] = await Promise.all([
+      getLocation(false),
+      syncZonesFromServer().catch(() => null),
+    ]);
     state.lastPos = pos;
+    renderLocationDetails();
+
     const checkOutGeo = checkClientGeofence(pos, getSelectedZones());
     if (!checkOutGeo.ok) {
       showMsg($('actionMsg'), checkOutGeo.message, true);
       showPopup('Check-Out Failed', checkOutGeo.message, true);
       return;
     }
-    const res = await api('/api/employee/attendance/check-out', { method: 'POST', body: JSON.stringify(pos) });
+    const punchPayload = {
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      accuracy: Math.min(Number(pos.accuracy || 10), 25),
+    };
+    const res = await api('/api/employee/attendance/check-out', { method: 'POST', body: JSON.stringify(punchPayload) });
     showPopup('Checked Out Successfully!', `Status: ${res.policy.status}`, false);
     showMsg($('actionMsg'), `Checked out! Status: ${res.policy.status}`);
     loadHistory();
@@ -495,7 +629,12 @@ $('checkOutBtn').onclick = async () => {
       if (confirm(`${e.message}\n\nProceed with Half CL checkout?`)) {
         const res = await api('/api/employee/attendance/check-out', {
           method: 'POST',
-          body: JSON.stringify({ ...state.lastPos, earlyCheckoutConfirmed: true }),
+          body: JSON.stringify({
+            latitude: state.lastPos.latitude,
+            longitude: state.lastPos.longitude,
+            accuracy: Math.min(Number(state.lastPos.accuracy || 10), 25),
+            earlyCheckoutConfirmed: true,
+          }),
         });
         showPopup('Checked Out (Half CL)', `Status: ${res.policy.status}`, false);
         showMsg($('actionMsg'), `Checked out with Half CL (${res.policy.status}).`);
@@ -527,8 +666,29 @@ $('applyLeaveBtn').onclick = async () => {
   }
 };
 
+// Auto-sync Software Office Location whenever app comes to foreground or every 30s while open
+window.addEventListener('focus', () => {
+  if (token) syncZonesFromServer().catch(() => {});
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && token) {
+    syncZonesFromServer().catch(() => {});
+    startLiveGpsWatch();
+  }
+});
+setInterval(() => {
+  if (token && document.visibilityState === 'visible') {
+    syncZonesFromServer().catch(() => {});
+  }
+}, 30000);
+
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
+  navigator.serviceWorker
+    .register('./sw.js?v=6')
+    .then((reg) => {
+      reg.update().catch(() => {});
+    })
+    .catch(() => {});
 }
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
