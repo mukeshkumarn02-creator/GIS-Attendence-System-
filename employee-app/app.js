@@ -178,20 +178,37 @@ function getTargetZone(pos) {
   return nearestZone(pool, pos);
 }
 
+function ensureOfficeLocBox() {
+  let box = $('officeLocBox');
+  if (!box && $('radarCanvas') && $('radarCanvas').parentNode) {
+    box = document.createElement('div');
+    box.id = 'officeLocBox';
+    box.style.cssText = 'margin-top:8px;padding:9px 11px;border-radius:11px;font-size:12px;line-height:1.45;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;';
+    $('radarCanvas').insertAdjacentElement('afterend', box);
+  }
+  return box;
+}
+
 function renderLocationDetails() {
   const activeZ = getTargetZone(state.lastPos);
-  if ($('officeLocBox')) {
+  const officeBox = ensureOfficeLocBox();
+  if (officeBox) {
     if (activeZ) {
-      $('officeLocBox').innerHTML =
-        `🏢 <strong>Software / Center Location:</strong> ${esc(activeZ.name)}<br/>` +
-        `Lat: <b>${Number(activeZ.latitude).toFixed(6)}</b>, Lng: <b>${Number(activeZ.longitude).toFixed(6)}</b> • Allowed Range: <b>${Number(activeZ.radius_meters || 100)}m</b>`;
+      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${activeZ.latitude},${activeZ.longitude}`)}`;
+      officeBox.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">` +
+        `<span>🏢 <strong>Center Location:</strong> ${esc(activeZ.name)}</span>` +
+        `<a href="${mapUrl}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#2563eb;text-decoration:underline">🗺️ View Map</a>` +
+        `</div>` +
+        `<div>Lat: <b>${Number(activeZ.latitude).toFixed(6)}</b>, Lng: <b>${Number(activeZ.longitude).toFixed(6)}</b> • Allowed Range: <b>${Number(activeZ.radius_meters || 100)}m</b></div>`;
     } else {
-      $('officeLocBox').innerHTML = `⚠️ <strong>Software / Center Location:</strong> Koi active GPS location set/enabled nahi hai.`;
+      officeBox.innerHTML = `⚠️ <strong>Center Location:</strong> Koi active GPS location set/enabled nahi hai.`;
     }
   }
 
   if (state.lastPos) {
     const pos = state.lastPos;
+    const acc = Math.round(pos.accuracy || 0);
     const dist = activeZ
       ? Math.round(calcDistanceMeters(pos.latitude, pos.longitude, Number(activeZ.latitude), Number(activeZ.longitude)))
       : null;
@@ -202,18 +219,30 @@ function renderLocationDetails() {
       $('geoBadge').className = activeZ ? (inside ? 'pill p-ok' : 'pill p-warn') : 'pill p-ok';
       $('geoBadge').textContent = activeZ
         ? (inside ? `✅ In Range (${dist}m)` : `${dist}m away`)
-        : `±${Math.round(pos.accuracy || 0)}m`;
+        : `±${acc}m`;
     }
     if ($('geoDetail')) {
+      const coarseWarn =
+        acc >= 500 && !inside
+          ? `<div style="margin-top:6px;padding:8px 9px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:11.5px;line-height:1.45">` +
+            `⚠️ <strong>Phone "Approximate Location (±${acc}m)" de raha hai!</strong> (Exact GPS nahi, nearest tower point de raha hai).<br/>` +
+            `<strong>Fix (10 sec):</strong> Browser address bar ke <b>🔒 Lock / Tune icon → Permissions → Location → "Precise" (सटीक) ON</b> karein (ya Phone Settings → Apps → Chrome → Permissions → Location → <b>Use precise location ON</b>) aur <b>Refresh GPS</b> dabayein.` +
+            `</div>`
+          : '';
       $('geoDetail').innerHTML =
-        `📱 <strong>Your Live Phone GPS:</strong> Lat: <b>${pos.latitude.toFixed(6)}</b>, Lng: <b>${pos.longitude.toFixed(6)}</b> (±${Math.round(pos.accuracy || 0)}m)` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">` +
+        `<span>📱 <strong>Your Live Phone GPS:</strong> (±${acc}m)</span>` +
+        `<button type="button" onclick="navigator.clipboard?.writeText('${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}');alert('Copied Phone GPS: ${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}')" style="width:auto;padding:3px 8px;font-size:11px;border-radius:6px;background:#e2e8f0;color:#0f172a">📋 Copy Lat,Lng</button>` +
+        `</div>` +
+        `<div>Lat: <b>${pos.latitude.toFixed(6)}</b>, Lng: <b>${pos.longitude.toFixed(6)}</b></div>` +
         (activeZ
-          ? `<br/><span style="color:${inside ? '#166534' : '#991b1b'};font-weight:700">${
+          ? `<div style="color:${inside ? '#166534' : '#991b1b'};font-weight:700">${
               inside
                 ? `✅ Inside Range (${dist}m / ${allowed}m allowed)`
                 : `❌ Outside Range (${dist}m away — allowed ${allowed}m)`
-            }</span>`
-          : '');
+            }</div>`
+          : '') +
+        coarseWarn;
     }
   }
   drawRadar(activeZ, state.lastPos);
@@ -268,6 +297,16 @@ async function syncZonesFromServer() {
   return meFresh;
 }
 
+function isBetterGpsFix(candidate, current) {
+  if (!current) return true;
+  const ageMs = Date.now() - (current.ts || 0);
+  // If current fix is sharp (<150m) and recent (<45s), don't overwrite it with a coarse ±2000m tower estimate!
+  if (Number(current.accuracy || 9999) < 150 && Number(candidate.accuracy || 9999) >= 500 && ageMs < 45000) {
+    return false;
+  }
+  return true;
+}
+
 function startLiveGpsWatch() {
   if (!navigator.geolocation || state.watchId !== null) return;
   try {
@@ -279,12 +318,13 @@ function startLiveGpsWatch() {
           accuracy: p.coords.accuracy,
           ts: Date.now(),
         };
-        // Always accept fresher or tighter fixes from live satellite watch
-        state.lastPos = nextFix;
-        renderLocationDetails();
+        if (isBetterGpsFix(nextFix, state.lastPos)) {
+          state.lastPos = nextFix;
+          renderLocationDetails();
+        }
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 }
     );
   } catch {}
 }
@@ -293,7 +333,7 @@ function getLocation(forceFresh = false) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
 
-    // Use very recent (< 8s) accurate live watch fix when not explicitly forcing refresh
+    // Use very recent (< 8s) accurate satellite fix (< 150m) immediately when not forcing refresh
     if (
       !forceFresh &&
       state.lastPos &&
@@ -305,50 +345,90 @@ function getLocation(forceFresh = false) {
     }
 
     let settled = false;
-    const finishOk = (coords) => {
+    let bestFix = null;
+    let tempWatchId = null;
+
+    const cleanup = () => {
+      if (tempWatchId !== null) {
+        try {
+          navigator.geolocation.clearWatch(tempWatchId);
+        } catch {}
+        tempWatchId = null;
+      }
+    };
+
+    const finishOk = (fix) => {
       if (settled) return;
       settled = true;
-      const fix = {
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        accuracy: coords.accuracy,
-        ts: Date.now(),
-      };
-      state.lastPos = fix;
-      resolve(fix);
+      cleanup();
+      if (isBetterGpsFix(fix, state.lastPos)) state.lastPos = fix;
+      resolve(state.lastPos || fix);
     };
+
     const finishErr = (err) => {
       if (settled) return;
       settled = true;
+      cleanup();
       reject(err);
     };
 
-    // Step 1: Request fresh High-Accuracy GPS reading (maximumAge: 0 — NEVER use stale cached location!)
-    navigator.geolocation.getCurrentPosition(
-      (p) => finishOk(p.coords),
-      (err) => {
-        if (err && err.code === 1) {
-          return finishErr(
-            new Error('Location permission DENIED. Browser address bar ke lock icon → Permissions → Location → Allow karein.')
-          );
-        }
-        // Step 2: Fresh Wi-Fi / Network location fallback (still maximumAge: 0, never Infinity!)
-        navigator.geolocation.getCurrentPosition(
-          (p2) => finishOk(p2.coords),
-          () => {
-            if (state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 30000) {
-              settled = true;
-              return resolve(state.lastPos);
+    // Keep GPS hardware active via watchPosition so Android doesn't stop on the 0.2s ±2000m cell-tower fix!
+    try {
+      tempWatchId = navigator.geolocation.watchPosition(
+        (p) => {
+          const fix = {
+            latitude: p.coords.latitude,
+            longitude: p.coords.longitude,
+            accuracy: p.coords.accuracy,
+            ts: Date.now(),
+          };
+          if (!bestFix || Number(fix.accuracy || 9999) <= Number(bestFix.accuracy || 9999)) {
+            bestFix = fix;
+            if (isBetterGpsFix(fix, state.lastPos)) {
+              state.lastPos = fix;
+              renderLocationDetails();
             }
+          }
+          // Resolve immediately once we get a real GPS lock (<= 150m) OR we are already inside an active geofence!
+          const inRangeNow = checkClientGeofence(fix, getSelectedZones()).ok;
+          if (Number(fix.accuracy || 9999) <= 150 || inRangeNow) {
+            finishOk(fix);
+          }
+        },
+        (err) => {
+          if (err && err.code === 1) {
             finishErr(
-              new Error('Live GPS signal nahi mil raha. Phone Location / High Accuracy ON karein aur khuli jagah par Refresh GPS dabayein.')
+              new Error('Location permission DENIED. Browser address bar ke 🔒 Lock icon → Permissions → Location → Allow + Precise ON karein.')
             );
-          },
-          { enableHighAccuracy: false, maximumAge: 0, timeout: 10000 }
-        );
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-    );
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      );
+    } catch {}
+
+    // After 9s of waiting for hardware GPS satellites, return best fix captured so far (or try network fallback)
+    setTimeout(() => {
+      if (settled) return;
+      if (bestFix) return finishOk(bestFix);
+      navigator.geolocation.getCurrentPosition(
+        (p2) =>
+          finishOk({
+            latitude: p2.coords.latitude,
+            longitude: p2.coords.longitude,
+            accuracy: p2.coords.accuracy,
+            ts: Date.now(),
+          }),
+        () => {
+          if (state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 45000) {
+            return finishOk(state.lastPos);
+          }
+          finishErr(
+            new Error('Live GPS signal nahi mil raha. Phone Location + Precise Location ON karein aur khuli jagah par Refresh GPS dabayein.')
+          );
+        },
+        { enableHighAccuracy: false, maximumAge: 0, timeout: 8000 }
+      );
+    }, 9000);
   });
 }
 
@@ -683,8 +763,14 @@ setInterval(() => {
 }, 30000);
 
 if ('serviceWorker' in navigator) {
+  let refreshingSw = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshingSw) return;
+    refreshingSw = true;
+    window.location.reload();
+  });
   navigator.serviceWorker
-    .register('./sw.js?v=6')
+    .register('./sw.js?v=7')
     .then((reg) => {
       reg.update().catch(() => {});
     })

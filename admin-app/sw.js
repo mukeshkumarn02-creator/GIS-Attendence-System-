@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gis-admin-app-v6';
+const CACHE_NAME = 'gis-admin-app-v7';
 
 self.addEventListener('install', () => self.skipWaiting());
 

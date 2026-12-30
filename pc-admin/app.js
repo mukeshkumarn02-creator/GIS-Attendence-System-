@@ -1111,6 +1111,7 @@ async function loadZones() {
     ? zones
         .map((z) => {
           const isActive = z.active === true || Number(z.active) === 1 || String(z.active) === 'true';
+          const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${z.latitude},${z.longitude}`)}`;
           return `<tr>
             <td><strong>${esc(z.name)}</strong><br/>${isActive ? `<span class="badge b-ok">✅ Enabled</span>` : `<span class="badge b-bad">⛔ Disabled</span>`}</td>
             <td>${z.latitude}</td>
@@ -1118,6 +1119,7 @@ async function loadZones() {
             <td>${z.radius_meters} m</td>
             <td>${z.max_accuracy_meters} m</td>
             <td style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <a href="${mapLink}" target="_blank" rel="noopener"><button class="btn-ghost btn-sm" type="button">🗺️ View Map</button></a>
               <button class="${isActive ? 'btn-bad' : 'btn-ok'} btn-sm" onclick="toggleZone(${z.id}, ${isActive ? 'false' : 'true'})">${isActive ? 'Disable' : 'Enable'}</button>
               <span class="badge b-warn">🔒 Edit Locked</span>
             </td>
@@ -2114,7 +2116,7 @@ window.addEventListener('focus', () => {
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker
-    .register('./sw.js?v=6')
+    .register('./sw.js?v=7')
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }

@@ -191,10 +191,11 @@ async function loadAll() {
         ? zones
             .map((z) => {
               const isAct = z.active === true || Number(z.active) === 1 || String(z.active) === 'true';
+              const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${z.latitude},${z.longitude}`)}`;
               return `<div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <div>
                   <strong>${esc(z.name)}</strong>
-                  <div class="muted">${z.radius_meters}m range • ${isAct ? '<b style="color:#16a34a">Enabled</b>' : '<b style="color:#dc2626">Disabled</b>'}</div>
+                  <div class="muted">${z.radius_meters}m range • ${isAct ? '<b style="color:#16a34a">Enabled</b>' : '<b style="color:#dc2626">Disabled</b>'} • <a href="${mapLink}" target="_blank" style="color:#0284c7">🗺️ Map</a></div>
                 </div>
                 <button class="${isAct ? 'btn-bad' : 'btn-ok'}" style="width:auto;padding:6px 10px;font-size:11px" onclick="toggleAdminZone(${z.id}, ${isAct ? 'false' : 'true'})">${isAct ? 'Disable' : 'Enable'}</button>
               </div>`;
@@ -343,8 +344,14 @@ async function resetStaffDevice(empId) {
 }
 
 if ('serviceWorker' in navigator) {
+  let refreshingAdmSw = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshingAdmSw) return;
+    refreshingAdmSw = true;
+    window.location.reload();
+  });
   navigator.serviceWorker
-    .register('./sw.js?v=6')
+    .register('./sw.js?v=7')
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }
