@@ -255,8 +255,32 @@ function renderLocationDetails() {
   drawRadar(activeZ, state.lastPos);
 }
 
+function forceDeviceResetLogout(reasonMsg) {
+  stopLiveGpsWatch();
+  token = '';
+  state.lastPos = null;
+  localStorage.removeItem('gisEmpToken');
+  $('dashView').classList.add('hidden');
+  $('loginCard').classList.remove('hidden');
+  if (reasonMsg) {
+    showMsg($('loginMsg'), reasonMsg, true);
+    showPopup('Logged Out', reasonMsg, true);
+  }
+}
+
 function applyZonesAndFeatures(meData) {
   if (!meData) return;
+  const featsCheck = (meData.tenant && meData.tenant.features) || {};
+  const lockOn = !(meData.settings && String(meData.settings.deviceLockEnabled) === 'false') && featsCheck.deviceLock !== false;
+  if (meData.employee && String(meData.employee.status || 'Active').toLowerCase() !== 'active') {
+    forceDeviceResetLogout('🚫 Aapka login access Admin dwara block kar diya gaya hai.');
+    return false;
+  }
+  if (lockOn && meData.employee && meData.employee.deviceBound === false) {
+    forceDeviceResetLogout('🔒 Admin ne aapka device Reset kar diya hai. Security ke liye kripya dobara login karein.');
+    return false;
+  }
+
   // Reverse to match PC Software order (newest updated/added first) & keep only enabled zones
   const reversed = [...(meData.zones || [])].reverse();
   state.zones = reversed.filter(isZoneActive);
@@ -294,14 +318,23 @@ function applyZonesAndFeatures(meData) {
   }
 
   renderLocationDetails();
+  return true;
 }
 
 async function syncZonesFromServer() {
   if (!token) return null;
   if (window.gisClearCache) window.gisClearCache();
-  const meFresh = await api('/api/employee/me', { noCache: true });
-  applyZonesAndFeatures(meFresh);
-  return meFresh;
+  try {
+    const meFresh = await api('/api/employee/me', { noCache: true });
+    const ok = applyZonesAndFeatures(meFresh);
+    return ok === false ? null : meFresh;
+  } catch (e) {
+    if (e && (e.status === 401 || e.status === 403)) {
+      forceDeviceResetLogout(e.message || '🔒 Session expired or device reset by Admin. Please sign in again.');
+      return null;
+    }
+    throw e;
+  }
 }
 
 function isBetterGpsFix(candidate, current) {
@@ -557,7 +590,8 @@ async function enterDash() {
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
     if ($('empAvatarTop')) $('empAvatarTop').src = me.employee.photo || './icon-192.png';
 
-    applyZonesAndFeatures(me);
+    const okEnter = applyZonesAndFeatures(me);
+    if (okEnter === false) return;
 
     const feats = (me.tenant && me.tenant.features) || {};
     const allowIn = feats.employeeCheckIn !== false;
@@ -791,7 +825,7 @@ if ('serviceWorker' in navigator) {
     window.location.reload();
   });
   navigator.serviceWorker
-    .register('./sw.js?v=8')
+    .register('./sw.js?v=9')
     .then((reg) => {
       reg.update().catch(() => {});
     })

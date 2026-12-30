@@ -1395,9 +1395,12 @@ function routeRequest(method, pathname, query, body, token) {
     var eZones = readTable(eSS, 'Geofence_Zones');
     var eSettings = readSettings(eSS);
     if (eSettings.deviceLockEnabled !== 'false' && eState.features.deviceLock !== false) {
-      if (empRow.device_id && auth.deviceId && String(empRow.device_id) !== String(auth.deviceId)) {
-        return fail(403, 'DEVICE_LOCKED', 'This Employee ID is locked to another mobile device. Ask your Admin to Reset Device.');
+      if (!empRow.device_id || (auth.deviceId && String(empRow.device_id) !== String(auth.deviceId))) {
+        return fail(401, 'DEVICE_RESET', 'This device was reset or moved to another mobile. Please sign in again.');
       }
+    }
+    if (String(empRow.status).toLowerCase() !== 'active') {
+      return fail(401, 'ACCOUNT_BLOCKED', 'Your login access has been blocked by Admin.');
     }
 
     if (pathname === '/api/employee/me' && method === 'GET') {
