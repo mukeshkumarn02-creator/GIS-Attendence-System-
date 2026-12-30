@@ -223,16 +223,23 @@ function renderLocationDetails() {
     }
     if ($('geoDetail')) {
       const coarseWarn =
-        acc >= 500 && !inside
-          ? `<div style="margin-top:6px;padding:8px 9px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:11.5px;line-height:1.45">` +
-            `⚠️ <strong>Phone "Approximate Location (±${acc}m)" de raha hai!</strong> (Exact GPS nahi, nearest tower point de raha hai).<br/>` +
-            `<strong>Fix (10 sec):</strong> Browser address bar ke <b>🔒 Lock / Tune icon → Permissions → Location → "Precise" (सटीक) ON</b> karein (ya Phone Settings → Apps → Chrome → Permissions → Location → <b>Use precise location ON</b>) aur <b>Refresh GPS</b> dabayein.` +
+        acc >= 500
+          ? `<div style="margin-top:6px;padding:9px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:11.5px;line-height:1.5">` +
+            `⚠️ <strong>Android ne Exact GPS block rakha hai (±${acc}m Approximate Mode)!</strong> Isliye phone purana tower point de raha hai.<br/>` +
+            `<strong>Installed App mein kaise theek karein (5 sec):</strong><br/>` +
+            `1️⃣ Phone ki <b>Settings ⚙️ → Apps → Manage Apps → Chrome → Permissions → Location</b> kholein.<br/>` +
+            `2️⃣ Neeche <b>"Use precise location" (सटीक लोकेशन)</b> switch ko <b>ON</b> karein (aur Airplane Mode OFF rakhein).<br/>` +
+            `3️⃣ Wapas aakar neeche <b>🔄 Reset &amp; Refresh Live GPS</b> dabayein.` +
             `</div>`
           : '';
+      const phoneMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${pos.latitude},${pos.longitude}`)}`;
       $('geoDetail').innerHTML =
         `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">` +
         `<span>📱 <strong>Your Live Phone GPS:</strong> (±${acc}m)</span>` +
-        `<button type="button" onclick="navigator.clipboard?.writeText('${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}');alert('Copied Phone GPS: ${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}')" style="width:auto;padding:3px 8px;font-size:11px;border-radius:6px;background:#e2e8f0;color:#0f172a">📋 Copy Lat,Lng</button>` +
+        `<span style="display:flex;gap:6px;align-items:center">` +
+        `<a href="${phoneMapUrl}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#2563eb">🗺️ Map</a>` +
+        `<button type="button" onclick="navigator.clipboard?.writeText('${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}');alert('Copied Phone GPS: ${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}')" style="width:auto;padding:3px 8px;font-size:11px;border-radius:6px;background:#e2e8f0;color:#0f172a">📋 Copy</button>` +
+        `</span>` +
         `</div>` +
         `<div>Lat: <b>${pos.latitude.toFixed(6)}</b>, Lng: <b>${pos.longitude.toFixed(6)}</b></div>` +
         (activeZ
@@ -344,6 +351,12 @@ function getLocation(forceFresh = false) {
       return resolve(state.lastPos);
     }
 
+    if (forceFresh) {
+      // Flush Chromium's internal last_position_ cache by stopping ALL active watchers first!
+      stopLiveGpsWatch();
+      state.lastPos = null;
+    }
+
     let settled = false;
     let bestFix = null;
     let tempWatchId = null;
@@ -355,6 +368,8 @@ function getLocation(forceFresh = false) {
         } catch {}
         tempWatchId = null;
       }
+      // Resume background live watcher after single-shot acquisition completes
+      startLiveGpsWatch();
     };
 
     const finishOk = (fix) => {
@@ -452,11 +467,17 @@ function checkClientGeofence(pos, zones) {
 
 async function refreshGps() {
   try {
+    // Hard-reset live watcher & wipe old displayed position immediately
+    stopLiveGpsWatch();
+    state.lastPos = null;
     if ($('geoBadge')) {
       $('geoBadge').className = 'pill p-warn';
-      $('geoBadge').textContent = 'Syncing GPS…';
+      $('geoBadge').textContent = 'Resetting GPS…';
     }
-    // Always fetch BOTH latest Software Office Location AND fresh live Phone GPS in parallel
+    if ($('geoDetail')) {
+      $('geoDetail').innerHTML = '📱 <strong>Your Live Phone GPS:</strong> 📡 Purana cache clear karke naya satellite GPS signal liya ja raha hai (wait 3–9 sec)…';
+    }
+    await new Promise((r) => setTimeout(r, 80));
     const [, pos] = await Promise.all([
       syncZonesFromServer().catch(() => null),
       getLocation(true),
@@ -770,7 +791,7 @@ if ('serviceWorker' in navigator) {
     window.location.reload();
   });
   navigator.serviceWorker
-    .register('./sw.js?v=7')
+    .register('./sw.js?v=8')
     .then((reg) => {
       reg.update().catch(() => {});
     })

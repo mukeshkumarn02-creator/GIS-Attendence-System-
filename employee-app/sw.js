@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gis-emp-app-v7';
+const CACHE_NAME = 'gis-emp-app-v8';
 
 self.addEventListener('install', () => self.skipWaiting());
 
