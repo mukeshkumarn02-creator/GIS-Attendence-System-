@@ -326,6 +326,8 @@ function applyFeatureFlags() {
   toggleId('lrExportCsvBtn', 'excelExport');
   toggleId('exportCsvBtn', 'excelExport');
   toggleId('downloadDbBtn', 'apiBackup');
+  toggleId('empBulkCard', 'employeeBulkUpload');
+  toggleId('empExportExcelBtn', 'excelExport');
 }
 
 function renderBanners() {
@@ -883,6 +885,212 @@ async function loadEmployees() {
         })
         .join('')
     : `<tr><td colspan="8" class="muted" style="text-align:center">No employees yet. Add your first employee above.</td></tr>`;
+}
+
+if ($('addEmpBtn')) {
+  // Bulk Upload / Sample / Export wiring
+}
+
+const EMP_EXCEL_HEADERS = [
+  'Employee ID',
+  'Full Name',
+  'PIN',
+  'Role',
+  'Department',
+  'Mobile',
+  'Shift Start',
+  'Shift End',
+  'Annual CL',
+  'Admin App (Yes/No)',
+];
+
+function downloadEmpSampleExcel() {
+  const sampleRows = [
+    EMP_EXCEL_HEADERS,
+    ['EMP101', 'Amit Kumar', '1234', 'Teacher', 'Math', '9876543210', '10:00', '16:00', 12, 'No'],
+    ['EMP102', 'Priya Das', '1234', 'Staff', 'Office', '9876500001', '10:00', '16:00', 12, 'No'],
+  ];
+  if (window.XLSX) {
+    const ws = window.XLSX.utils.aoa_to_sheet(sampleRows);
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+    window.XLSX.writeFile(wb, 'Employee_Bulk_Upload_Sample.xlsx');
+    showMsg($('empBulkMsg'), '✅ Sample Excel (Employee_Bulk_Upload_Sample.xlsx) downloaded! Fill karke upload karein.');
+  } else {
+    downloadCsv('Employee_Bulk_Upload_Sample.csv', sampleRows);
+    showMsg($('empBulkMsg'), '✅ Sample CSV (Employee_Bulk_Upload_Sample.csv) downloaded!');
+  }
+}
+
+async function exportEmployeesExcel() {
+  try {
+    if (!cachedEmployees || !cachedEmployees.length) {
+      const data = await api('/api/tenant/employees', { noCache: true });
+      cachedEmployees = data.employees || [];
+    }
+    const rows = [
+      EMP_EXCEL_HEADERS.concat(['Used CL', 'Status', 'Device Bound']),
+      ...cachedEmployees.map((e) => [
+        e.employeeId,
+        e.name,
+        '',
+        e.role || '',
+        e.department || '',
+        e.mobile || '',
+        fmtTimeIST(e.shiftStart || '10:00'),
+        fmtTimeIST(e.shiftEnd || '16:00'),
+        Number(e.annualCL ?? 12),
+        e.adminEnabled ? 'Yes' : 'No',
+        Number(e.usedCL ?? 0),
+        e.status || 'Active',
+        e.deviceBound ? 'Yes' : 'No',
+      ]),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const code = tenant?.tenantCode || 'ORG';
+    if (window.XLSX) {
+      const ws = window.XLSX.utils.aoa_to_sheet(rows);
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+      window.XLSX.writeFile(wb, `Employees_${code}_${stamp}.xlsx`);
+      showMsg($('empBulkMsg'), `✅ Exported ${cachedEmployees.length} employees to Employees_${code}_${stamp}.xlsx`);
+    } else {
+      downloadCsv(`Employees_${code}_${stamp}.csv`, rows);
+      showMsg($('empBulkMsg'), `✅ Exported ${cachedEmployees.length} employees to CSV.`);
+    }
+  } catch (e) {
+    showMsg($('empBulkMsg'), e.message, true);
+  }
+}
+
+function parseSimpleCsv(text) {
+  const lines = String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .filter((l) => l.trim().length > 0);
+  if (!lines.length) return [];
+  const parseLine = (line) => {
+    const out = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (ch === ',' && !inQ) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const headers = parseLine(lines[0]);
+  return lines.slice(1).map((ln) => {
+    const vals = parseLine(ln);
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = vals[idx] ?? ''; });
+    return obj;
+  });
+}
+
+function pickCol(row, candidates) {
+  const keys = Object.keys(row || {});
+  for (const c of candidates) {
+    const hit = keys.find((k) => k.trim().toLowerCase().replace(/[^a-z0-9]/g, '') === c);
+    if (hit !== undefined && String(row[hit] ?? '').trim() !== '') return String(row[hit]).trim();
+  }
+  return '';
+}
+
+async function handleEmpBulkUpload(file) {
+  if (!file) return;
+  if (!hasFeature('employeeBulkUpload')) {
+    return showMsg($('empBulkMsg'), 'Excel Bulk Upload is disabled by Developer Admin.', true);
+  }
+  try {
+    setBusyBanner('⏳ Reading Excel / CSV file...');
+    let rawRows = [];
+    if (/\.csv$/i.test(file.name) && !window.XLSX) {
+      rawRows = parseSimpleCsv(await file.text());
+    } else if (window.XLSX) {
+      const buf = await file.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: 'array' });
+      const firstSheet = wb.SheetNames[0];
+      rawRows = window.XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+    } else {
+      throw new Error('Excel reader load nahi hua. Internet check karein ya .csv file upload karein.');
+    }
+
+    if (!rawRows.length) {
+      throw new Error('File mein koi employee data nahi mila. Sample Excel download karke format check karein.');
+    }
+
+    const parsed = rawRows
+      .map((r) => ({
+        employeeId: pickCol(r, ['employeeid', 'empid', 'id', 'code']).toUpperCase(),
+        name: pickCol(r, ['fullname', 'name', 'employeename', 'empname']),
+        pin: pickCol(r, ['pin', 'loginpin', 'password']) || '1234',
+        role: pickCol(r, ['role', 'designation', 'post']) || 'Employee',
+        department: pickCol(r, ['department', 'dept', 'section']),
+        mobile: pickCol(r, ['mobile', 'phone', 'mobileno', 'contact']),
+        shiftStart: pickCol(r, ['shiftstart', 'intime', 'start']) || '10:00',
+        shiftEnd: pickCol(r, ['shiftend', 'outtime', 'end']) || '16:00',
+        annualCL: Number(pickCol(r, ['annualcl', 'cl', 'totalcl']) || 12),
+        adminEnabled: /^(1|yes|true|y)$/i.test(pickCol(r, ['adminappyesno', 'adminapp', 'admin', 'adminenabled'])),
+      }))
+      .filter((x) => x.employeeId && x.name);
+
+    if (!parsed.length) {
+      throw new Error('Valid rows nahi mile. "Employee ID" aur "Full Name" column zaroor bharein.');
+    }
+
+    if (!confirm(`Found ${parsed.length} employee(s) in "${file.name}".\n\nStart Bulk Upload? (Duplicate IDs will be skipped safely.)`)) {
+      return;
+    }
+
+    let okCount = 0;
+    let skipCount = 0;
+    const errors = [];
+
+    for (let i = 0; i < parsed.length; i++) {
+      const emp = parsed[i];
+      setBusyBanner(`⏳ Uploading ${i + 1} / ${parsed.length}: ${emp.employeeId}...`);
+      try {
+        await api('/api/tenant/employees', {
+          method: 'POST',
+          body: JSON.stringify(emp),
+        });
+        okCount++;
+      } catch (err) {
+        skipCount++;
+        errors.push(`${emp.employeeId}: ${err.message}`);
+      }
+    }
+
+    if (window.gisClearCache) window.gisClearCache();
+    await loadEmployees();
+    const summary = `Bulk Upload Complete!\n✅ Added: ${okCount}\n⚠️ Skipped / Failed: ${skipCount}${errors.length ? `\n\nDetails:\n${errors.slice(0, 6).join('\n')}${errors.length > 6 ? `\n... +${errors.length - 6} more` : ''}` : ''}`;
+    showMsg($('empBulkMsg'), summary, okCount === 0 && skipCount > 0, true);
+  } catch (e) {
+    showMsg($('empBulkMsg'), e.message, true);
+  } finally {
+    setBusyBanner('');
+    if ($('empBulkFileInput')) $('empBulkFileInput').value = '';
+  }
+}
+
+if ($('empSampleExcelBtn')) $('empSampleExcelBtn').onclick = downloadEmpSampleExcel;
+if ($('empExportExcelBtn')) $('empExportExcelBtn').onclick = exportEmployeesExcel;
+if ($('empBulkFileInput')) {
+  $('empBulkFileInput').onchange = (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (file) handleEmpBulkUpload(file);
+  };
 }
 
 $('addEmpBtn').onclick = async () => {
@@ -2160,7 +2368,7 @@ window.addEventListener('focus', () => {
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker
-    .register('./sw.js?v=8')
+    .register('./sw.js?v=9')
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }

@@ -5,11 +5,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>PC Attendance Management — GIS Attendance SaaS</title>
-  <link rel="manifest" href="manifest.json?v=8" />
-  <link rel="icon" href="icon-192.png?v=8" />
-  <link rel="apple-touch-icon" href="icon-192.png?v=8" />
+  <link rel="manifest" href="manifest.json?v=9" />
+  <link rel="icon" href="icon-192.png?v=9" />
+  <link rel="apple-touch-icon" href="icon-192.png?v=9" />
   <meta name="theme-color" content="#0f172a" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 
 <body>
@@ -224,6 +224,21 @@
           </div>
           <button id="addEmpBtn" class="btn-ok" style="margin-top:12px">Add Employee</button>
           <div id="empMsg"></div>
+        </div>
+        <div class="card" id="empBulkCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0 0 4px">📥 Excel Bulk Upload &amp; Export (Employees)</h3>
+              <div class="muted">Sample Excel download karein → Employee data fill karein → 1-click mein sabhi employees upload karein (.xlsx / .xls / .csv).</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button id="empSampleExcelBtn" class="btn-ghost btn-sm" type="button">📄 Download Excel Sample</button>
+              <label for="empBulkFileInput" class="btn-pri btn-sm" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:8px;padding:7px 12px;color:#fff;font-weight:700">📤 Upload Excel / CSV</label>
+              <input id="empBulkFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+              <button id="empExportExcelBtn" class="btn-ok btn-sm" type="button">📊 Export Employees Excel</button>
+            </div>
+          </div>
+          <div id="empBulkMsg"></div>
         </div>
         <div class="card">
           <h3>Employees List (Enrolled Staff)</h3>
@@ -612,8 +627,9 @@
     </main>
   </div>
 
-  <script src="../apps-config.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="../apps-config.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 
 </html>
