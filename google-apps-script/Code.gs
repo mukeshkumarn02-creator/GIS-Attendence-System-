@@ -561,9 +561,6 @@ function evaluateGeofence(lat, lng, accuracy, zones) {
       best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius, maxAccuracyMeters: maxAcc };
     }
     if (dist <= radius) {
-      if (isFinite(Number(accuracy)) && Number(accuracy) > maxAcc) {
-        return { ok: false, reason: 'LOW_ACCURACY', message: 'GPS accuracy too low (' + Math.round(Number(accuracy)) + 'm > ' + maxAcc + 'm). Move outdoors and retry.' };
-      }
       return { ok: true, zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
     }
   }

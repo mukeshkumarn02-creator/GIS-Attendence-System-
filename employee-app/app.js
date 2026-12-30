@@ -193,12 +193,8 @@ function checkClientGeofence(pos, zones) {
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(Number(z.latitude) * rad) * Math.cos(pos.latitude * rad) * Math.sin(dLng / 2) ** 2;
     const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     const radius = Number(z.radius_meters || 100);
-    const maxAcc = Number(z.max_accuracy_meters || 100);
-    if (!best || dist < best.distanceMeters) best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius, maxAcc };
+    if (!best || dist < best.distanceMeters) best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
     if (dist <= radius) {
-      if (Number(pos.accuracy) > maxAcc) {
-        return { ok: false, message: `GPS accuracy too low (${Math.round(pos.accuracy)}m > ${maxAcc}m). Move outdoors & tap Refresh GPS.` };
-      }
       return { ok: true, zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
     }
   }
