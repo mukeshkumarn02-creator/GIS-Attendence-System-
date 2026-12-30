@@ -1714,9 +1714,23 @@ function routeRequest(method, pathname, query, body, token) {
       var zSS = getTenantSS(ztAdd);
       var zAll = readTable(zSS, 'Geofence_Zones');
       var nowZ = new Date().toISOString();
+      var zNameIn = String(body.name || ztAdd.org_name + ' Main Location').trim();
+      var existingSame = zAll.find(function (z) { return String(z.name).trim().toLowerCase() === zNameIn.toLowerCase(); });
+      if (existingSame) {
+        existingSame.name = zNameIn;
+        existingSame.latitude = lat;
+        existingSame.longitude = lng;
+        existingSame.radius_meters = Math.max(10, Number(body.radiusMeters || 100));
+        existingSame.max_accuracy_meters = Math.max(10, Number(body.maxAccuracyMeters || 100));
+        existingSame.updated_at = nowZ;
+        updateRowObj(zSS, 'Geofence_Zones', TENANT_TABS.Geofence_Zones, existingSame._rowIndex, existingSame);
+        refreshTenantDerivedTabs(ztAdd, zSS);
+        logAudit(masterSS, auth.email, 'DEV_ZONE_UPDATED', ztAdd.tenant_code, existingSame.name + ' (' + lat + ',' + lng + ',' + existingSame.radius_meters + 'm)');
+        return { ok: true, zone: existingSame };
+      }
       var zNew = {
         id: nextId(zAll),
-        name: String(body.name || ztAdd.org_name + ' Main Location').trim(),
+        name: zNameIn,
         latitude: lat,
         longitude: lng,
         radius_meters: Math.max(10, Number(body.radiusMeters || 100)),
