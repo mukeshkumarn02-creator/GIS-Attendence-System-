@@ -210,6 +210,21 @@ function getTargetZone(pos) {
 
 async function refreshGps() {
   try {
+    // Also fetch latest GPS zones & active status from server so Developer updates reflect immediately!
+    try {
+      const meFresh = await api('/api/employee/me', { noCache: true });
+      state.zones = (meFresh.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
+      if ($('centerSelect')) {
+        const prevSel = $('centerSelect').value;
+        $('centerSelect').innerHTML =
+          `<option value="">Auto (Nearest Enabled Center)</option>` +
+          state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
+        if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
+          $('centerSelect').value = prevSel;
+        }
+      }
+    } catch {}
+
     const pos = await getLocation();
     state.lastPos = pos;
     $('geoBadge').className = 'pill p-ok';
@@ -226,7 +241,7 @@ async function refreshGps() {
 
 async function enterDash() {
   try {
-    const me = await api('/api/employee/me');
+    const me = await api('/api/employee/me', { noCache: true });
     $('loginCard').classList.add('hidden');
     $('dashView').classList.remove('hidden');
 function compressPhotoUnder50KB(file) {
