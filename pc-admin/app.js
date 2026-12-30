@@ -266,6 +266,28 @@ function applyMenuLayout(mode) {
   localStorage.setItem('gisMenuLayout', chosen);
 }
 
+function applyTheme(mode) {
+  const isDark = mode === 'dark';
+  document.body.classList.toggle('theme-dark', isDark);
+  localStorage.setItem('gisTheme', isDark ? 'dark' : 'light');
+  if ($('themeSwitchSideBtn')) {
+    $('themeSwitchSideBtn').textContent = isDark ? '☀️ Light Theme' : '🌙 Dark Theme';
+  }
+  if ($('themeSwitchTopBtn')) {
+    $('themeSwitchTopBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+  }
+}
+
+applyTheme(localStorage.getItem('gisTheme') || 'light');
+if ($('themeSwitchSideBtn')) {
+  $('themeSwitchSideBtn').onclick = () =>
+    applyTheme(document.body.classList.contains('theme-dark') ? 'light' : 'dark');
+}
+if ($('themeSwitchTopBtn')) {
+  $('themeSwitchTopBtn').onclick = () =>
+    applyTheme(document.body.classList.contains('theme-dark') ? 'light' : 'dark');
+}
+
 applyMenuLayout(localStorage.getItem('gisMenuLayout') || 'sidebar');
 if ($('menuSwitchSideBtn')) {
   $('menuSwitchSideBtn').onclick = () => applyMenuLayout('horizontal');
@@ -2368,7 +2390,7 @@ window.addEventListener('focus', () => {
 // PWA Install / Download App button (always visible for Desktop shortcut)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker
-    .register('./sw.js?v=9')
+    .register('./sw.js?v=10')
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }

@@ -5,11 +5,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>PC Attendance Management — GIS Attendance SaaS</title>
-  <link rel="manifest" href="manifest.json?v=9" />
-  <link rel="icon" href="icon-192.png?v=9" />
-  <link rel="apple-touch-icon" href="icon-192.png?v=9" />
+  <link rel="manifest" href="manifest.json?v=10" />
+  <link rel="icon" href="icon-192.png?v=10" />
+  <link rel="apple-touch-icon" href="icon-192.png?v=10" />
   <meta name="theme-color" content="#0f172a" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 
 <body>
@@ -104,6 +104,7 @@
       <button class="nav-btn" data-view="settings">⚙️ Settings &amp; Export</button>
       <button class="nav-btn" data-view="plan">💳 Plan &amp; Features</button>
       <div style="margin-top:auto;padding-top:14px;border-top:1px solid #1e293b">
+        <button id="themeSwitchSideBtn" class="btn-ghost" style="width:100%;margin-bottom:8px" type="button">🌙 Dark Theme</button>
         <button id="menuSwitchSideBtn" class="btn-ghost" style="width:100%;margin-bottom:8px" type="button">⇄ Horizontal
           Menu</button>
         <button id="installAppBtn" class="btn-ok" style="width:100%;margin-bottom:8px" type="button">⬇️ Install Desktop
@@ -129,6 +130,7 @@
         <button class="nav-btn" data-view="plan">💳 Plan</button>
         <button id="menuSwitchTopBtn" class="btn-ghost btn-sm" type="button" style="margin-left:auto">⇄ Sidebar
           Menu</button>
+        <button id="themeSwitchTopBtn" class="btn-ghost btn-sm" type="button">🌙 Dark</button>
         <button id="installTopBtn" class="btn-ok btn-sm" type="button">⬇️ Install App</button>
         <button id="logoutTopBtn" class="btn-bad btn-sm" type="button">Logout</button>
       </nav>
@@ -628,8 +630,8 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="../apps-config.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="../apps-config.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 
 </html>
