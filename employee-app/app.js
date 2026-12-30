@@ -127,34 +127,58 @@ function getLocation() {
     if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
     let settled = false;
     let watchId = null;
+
     const finish = (ok, val) => {
       if (settled) return;
       settled = true;
       if (watchId !== null) {
         try { navigator.geolocation.clearWatch(watchId); } catch {}
       }
-      if (ok) resolve(val);
-      else reject(val);
+      if (ok) {
+        const fix = {
+          latitude: val.latitude,
+          longitude: val.longitude,
+          accuracy: val.accuracy,
+          ts: Date.now(),
+        };
+        try { localStorage.setItem('gisLastGoodPos', JSON.stringify(fix)); } catch {}
+        resolve(fix);
+      } else {
+        reject(val);
+      }
     };
 
-    // Fast path: watchPosition picks up first GPS fix quickly (cached or live)
+    // 1. Instant cached/network location fix (maximumAge: Infinity resolves in <100ms indoors!)
+    navigator.geolocation.getCurrentPosition(
+      (p) => finish(true, p.coords),
+      () => {},
+      { enableHighAccuracy: false, timeout: 25000, maximumAge: Infinity }
+    );
+
+    // 2. Parallel high-accuracy GPS watch for tighter meter accuracy
     try {
       watchId = navigator.geolocation.watchPosition(
-        (p) => finish(true, { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, ts: Date.now() }),
-        () => {},
-        { enableHighAccuracy: true, maximumAge: 60000, timeout: 15000 }
+        (p) => finish(true, p.coords),
+        (err) => {
+          if (err && err.code === 1) {
+            finish(false, new Error('Location permission DENIED. Browser lock icon (Address bar) → Permissions → Location → Allow.'));
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 60000, timeout: 25000 }
       );
     } catch {}
 
-    // Fallback: standard network/assisted GPS after 5s if high-accuracy hasn't locked yet
+    // 3. Final safety timeout after 26s (falls back to last saved device fix if available)
     setTimeout(() => {
       if (settled) return;
-      navigator.geolocation.getCurrentPosition(
-        (p2) => finish(true, { latitude: p2.coords.latitude, longitude: p2.coords.longitude, accuracy: p2.coords.accuracy, ts: Date.now() }),
-        (e2) => finish(false, new Error(`GPS unavailable (${e2.message}). Phone Location ON karein (Airplane Mode OFF).`)),
-        { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 }
-      );
-    }, 5000);
+      try {
+        const cached = JSON.parse(localStorage.getItem('gisLastGoodPos') || 'null');
+        if (cached && Number.isFinite(cached.latitude) && Number.isFinite(cached.longitude)) {
+          return finish(true, cached);
+        }
+      } catch {}
+      finish(false, new Error('GPS signal weak. Phone Settings → Location → Google Location Accuracy ON karein aur khuli jagah par Refresh GPS dabayein.'));
+    }, 26000);
   });
 }
 
@@ -210,22 +234,23 @@ function getTargetZone(pos) {
 
 async function refreshGps() {
   try {
-    // Also fetch latest GPS zones & active status from server so Developer updates reflect immediately!
-    try {
-      const meFresh = await api('/api/employee/me', { noCache: true });
-      state.zones = (meFresh.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
-      if ($('centerSelect')) {
-        const prevSel = $('centerSelect').value;
-        $('centerSelect').innerHTML =
-          `<option value="">Auto (Nearest Enabled Center)</option>` +
-          state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
-        if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
-          $('centerSelect').value = prevSel;
+    // Run zone refresh & GPS lookup in PARALLEL so GPS starts immediately!
+    const zonesPromise = api('/api/employee/me', { noCache: true })
+      .then((meFresh) => {
+        state.zones = (meFresh.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
+        if ($('centerSelect')) {
+          const prevSel = $('centerSelect').value;
+          $('centerSelect').innerHTML =
+            `<option value="">Auto (Nearest Enabled Center)</option>` +
+            state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
+          if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
+            $('centerSelect').value = prevSel;
+          }
         }
-      }
-    } catch {}
+      })
+      .catch(() => {});
 
-    const pos = await getLocation();
+    const [pos] = await Promise.all([getLocation(), zonesPromise]);
     state.lastPos = pos;
     $('geoBadge').className = 'pill p-ok';
     $('geoBadge').textContent = `±${Math.round(pos.accuracy)}m`;
