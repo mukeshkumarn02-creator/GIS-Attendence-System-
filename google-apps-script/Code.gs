@@ -1708,7 +1708,9 @@ function routeRequest(method, pathname, query, body, token) {
       var ztAdd = findTenant(masterSS, decodeURIComponent(mDevZones[1]));
       if (!ztAdd) return fail(404, 'Tenant not found.');
       var lat = Number(body.latitude), lng = Number(body.longitude);
-      if (!isFinite(lat) || !isFinite(lng)) return fail(400, 'Valid latitude and longitude are required.');
+      if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        return fail(400, 'Invalid coordinates: Latitude must be -90 to 90 and Longitude must be -180 to 180.');
+      }
       var zSS = getTenantSS(ztAdd);
       var zAll = readTable(zSS, 'Geofence_Zones');
       var nowZ = new Date().toISOString();
@@ -1737,8 +1739,16 @@ function routeRequest(method, pathname, query, body, token) {
       var targetEdit = readTable(zsEdit, 'Geofence_Zones').find(function (z) { return Number(z.id) === Number(mDevZoneDel[2]); });
       if (!targetEdit) return fail(404, 'Zone not found.');
       if (body.name !== undefined && String(body.name).trim()) targetEdit.name = String(body.name).trim();
-      if (body.latitude !== undefined && isFinite(Number(body.latitude))) targetEdit.latitude = Number(body.latitude);
-      if (body.longitude !== undefined && isFinite(Number(body.longitude))) targetEdit.longitude = Number(body.longitude);
+      if (body.latitude !== undefined) {
+        var editLat = Number(body.latitude);
+        if (!isFinite(editLat) || Math.abs(editLat) > 90) return fail(400, 'Latitude must be between -90 and 90.');
+        targetEdit.latitude = editLat;
+      }
+      if (body.longitude !== undefined) {
+        var editLng = Number(body.longitude);
+        if (!isFinite(editLng) || Math.abs(editLng) > 180) return fail(400, 'Longitude must be between -180 and 180.');
+        targetEdit.longitude = editLng;
+      }
       if (body.radiusMeters !== undefined && isFinite(Number(body.radiusMeters))) targetEdit.radius_meters = Math.max(10, Number(body.radiusMeters));
       if (body.maxAccuracyMeters !== undefined && isFinite(Number(body.maxAccuracyMeters))) targetEdit.max_accuracy_meters = Math.max(10, Number(body.maxAccuracyMeters));
       if (body.active !== undefined) targetEdit.active = body.active ? 1 : 0;
