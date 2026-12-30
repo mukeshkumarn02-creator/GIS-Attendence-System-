@@ -125,19 +125,36 @@ function showPopup(title, text, isErr = false) {
 function getLocation() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
-    // Step 1: fast high-accuracy GPS (allows recent 60s cached fix)
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, ts: Date.now() }),
-      () => {
-        // Step 2: automatic fallback to standard network/assisted GPS so indoor devices don't timeout
-        navigator.geolocation.getCurrentPosition(
-          (p2) => resolve({ latitude: p2.coords.latitude, longitude: p2.coords.longitude, accuracy: p2.coords.accuracy, ts: Date.now() }),
-          (e2) => reject(new Error(`GPS error: ${e2.message}. Turn ON Phone Location & try outdoors.`)),
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-    );
+    let settled = false;
+    let watchId = null;
+    const finish = (ok, val) => {
+      if (settled) return;
+      settled = true;
+      if (watchId !== null) {
+        try { navigator.geolocation.clearWatch(watchId); } catch {}
+      }
+      if (ok) resolve(val);
+      else reject(val);
+    };
+
+    // Fast path: watchPosition picks up first GPS fix quickly (cached or live)
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (p) => finish(true, { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, ts: Date.now() }),
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 60000, timeout: 15000 }
+      );
+    } catch {}
+
+    // Fallback: standard network/assisted GPS after 5s if high-accuracy hasn't locked yet
+    setTimeout(() => {
+      if (settled) return;
+      navigator.geolocation.getCurrentPosition(
+        (p2) => finish(true, { latitude: p2.coords.latitude, longitude: p2.coords.longitude, accuracy: p2.coords.accuracy, ts: Date.now() }),
+        (e2) => finish(false, new Error(`GPS unavailable (${e2.message}). Phone Location ON karein (Airplane Mode OFF).`)),
+        { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 }
+      );
+    }, 5000);
   });
 }
 

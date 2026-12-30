@@ -1072,14 +1072,21 @@ async function delEmployee(id) {
 
 $('useGpsBtn').onclick = () => {
   if (!navigator.geolocation) return showMsg($('zoneMsg'), 'Geolocation not supported in this browser.', true);
+  const onOk = (pos) => {
+    $('zLat').value = pos.coords.latitude.toFixed(6);
+    $('zLng').value = pos.coords.longitude.toFixed(6);
+    showMsg($('zoneMsg'), `✅ Captured GPS location (accuracy ~${Math.round(pos.coords.accuracy)}m).`);
+  };
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      $('zLat').value = pos.coords.latitude.toFixed(6);
-      $('zLng').value = pos.coords.longitude.toFixed(6);
-      showMsg($('zoneMsg'), `Captured GPS location (accuracy ~${Math.round(pos.coords.accuracy)}m).`);
+    onOk,
+    () => {
+      navigator.geolocation.getCurrentPosition(
+        onOk,
+        (err2) => showMsg($('zoneMsg'), `GPS Error: ${err2.message}. Turn ON Location or enter Latitude/Longitude manually.`, true),
+        { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 }
+      );
     },
-    (err) => showMsg($('zoneMsg'), `GPS Error: ${err.message}`, true),
-    { enableHighAccuracy: true, timeout: 10000 }
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
   );
 };
 
