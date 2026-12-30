@@ -217,20 +217,69 @@ if ($('empPhotoInput')) {
   }
 }
 
+function toIsoDateIST(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    }
+  }
+  return s.slice(0, 10);
+}
+
 async function loadHistory() {
   const data = await api('/api/employee/attendance/history');
-  $('histList').innerHTML = data.history.length
-    ? data.history
-        .slice(0, 12)
-        .map(
-          (h) => `<div class="hist-item">
-            <div><strong>${esc(fmtDateIN(h.date))}</strong><div class="muted">In: ${esc(h.in_time ? fmtTimeIST(h.in_time) : '—')} | Out: ${esc(h.out_time ? fmtTimeIST(h.out_time) : '—')}</div></div>
-            <span class="pill ${h.status === 'Present' ? 'p-ok' : h.status === 'Pending approval' ? 'p-warn' : 'p-bad'}">${esc(h.status)}</span>
-          </div>`
-        )
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const cutoffDate = new Date(`${todayIso}T12:00:00Z`);
+  cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 29);
+  const cutoffIso = cutoffDate.toISOString().slice(0, 10);
+
+  const monthRows = (data.history || [])
+    .filter((h) => {
+      const iso = toIsoDateIST(h.date);
+      return iso && iso >= cutoffIso && iso <= todayIso;
+    })
+    .sort((a, b) => toIsoDateIST(b.date).localeCompare(toIsoDateIST(a.date)));
+
+  const present = monthRows.filter((h) => h.status === 'Present' || h.status === 'Half CL').length;
+  const late = monthRows.filter((h) => Number(h.late_minutes || 0) > 0 || h.status === 'Pending approval').length;
+  const absent = monthRows.filter((h) => h.status === 'Absent').length;
+
+  if ($('histSummary')) {
+    $('histSummary').innerHTML = `
+      <div style="background:#dcfce7;color:#166534;padding:8px;border-radius:10px;text-align:center;font-size:11px"><div style="font-size:18px;font-weight:800">${present}</div>Present</div>
+      <div style="background:#fef3c7;color:#92400e;padding:8px;border-radius:10px;text-align:center;font-size:11px"><div style="font-size:18px;font-weight:800">${late}</div>Late</div>
+      <div style="background:#fee2e2;color:#991b1b;padding:8px;border-radius:10px;text-align:center;font-size:11px"><div style="font-size:18px;font-weight:800">${absent}</div>Absent</div>`;
+  }
+
+  $('histList').innerHTML = monthRows.length
+    ? monthRows
+        .map((h) => {
+          const lateMin = Number(h.late_minutes || 0);
+          const otMin = Number(h.overtime_minutes || 0);
+          const zoneInfo = h.in_zone_name ? `${h.in_zone_name}${h.in_distance_m != null ? ` (${Math.round(h.in_distance_m)}m)` : ''}` : (h.manual ? 'Manual' : '');
+          const extra = [
+            lateMin > 0 ? `Late: ${lateMin}m` : '',
+            otMin > 0 ? `OT: ${otMin}m` : '',
+            zoneInfo,
+          ].filter(Boolean).join(' • ');
+          return `<div class="hist-item">
+            <div>
+              <strong>${esc(fmtDateIN(toIsoDateIST(h.date)))}</strong>
+              <div class="muted">In: ${esc(h.in_time ? fmtTimeIST(h.in_time) : '—')} IST | Out: ${esc(h.out_time ? fmtTimeIST(h.out_time) : '—')} IST</div>
+              ${extra ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(extra)}</div>` : ''}
+            </div>
+            <span class="pill ${h.status === 'Present' ? 'p-ok' : h.status === 'Pending approval' || h.status === 'Half CL' ? 'p-warn' : 'p-bad'}">${esc(h.status)}</span>
+          </div>`;
+        })
         .join('')
-    : '<div class="muted">No attendance records yet.</div>';
+    : '<div class="muted">Pichhle 1 mahine (30 days) mein koi punching record nahi mila.</div>';
 }
+
+if ($('refreshHistBtn')) $('refreshHistBtn').onclick = () => loadHistory();
 
 $('refreshGpsBtn').onclick = refreshGps;
 

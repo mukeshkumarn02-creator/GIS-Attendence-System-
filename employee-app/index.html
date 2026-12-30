@@ -108,8 +108,12 @@
       </div>
 
       <div class="card">
-        <strong>Recent Attendance History</strong>
-        <div id="histList" style="margin-top:8px"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong>📅 My Punching Details (Last 30 Days / 1 Month)</strong>
+          <button id="refreshHistBtn" class="btn-ghost" type="button" style="width:auto;padding:5px 10px;font-size:11px">↻ Refresh</button>
+        </div>
+        <div id="histSummary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px"></div>
+        <div id="histList" style="margin-top:10px;max-height:380px;overflow-y:auto"></div>
       </div>
     </div>
   </div>
