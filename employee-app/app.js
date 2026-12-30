@@ -110,14 +110,30 @@ function getLocation() {
   });
 }
 
+function nearestZone(zones, pos) {
+  if (!zones || !zones.length) return null;
+  if (!pos) return zones[0];
+  let best = zones[0], bestDist = Infinity;
+  const rad = Math.PI / 180;
+  for (const z of zones) {
+    const dLat = (Number(z.latitude) - pos.latitude) * rad;
+    const dLng = (Number(z.longitude) - pos.longitude) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(pos.latitude * rad) * Math.cos(Number(z.latitude) * rad) * Math.sin(dLng / 2) ** 2;
+    const dist = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    if (dist < bestDist) { bestDist = dist; best = z; }
+  }
+  return best;
+}
+
 async function refreshGps() {
   try {
     const pos = await getLocation();
     state.lastPos = pos;
     $('geoBadge').className = 'pill p-ok';
     $('geoBadge').textContent = `±${Math.round(pos.accuracy)}m`;
-    $('geoDetail').textContent = `Lat: ${pos.latitude.toFixed(6)}, Lng: ${pos.longitude.toFixed(6)} (accuracy ${Math.round(pos.accuracy)}m)`;
-    drawRadar(state.zones[0], pos);
+    const activeZ = nearestZone(state.zones, pos);
+    $('geoDetail').textContent = `Lat: ${pos.latitude.toFixed(6)}, Lng: ${pos.longitude.toFixed(6)} (${state.zones.length} active zone${state.zones.length === 1 ? '' : 's'})`;
+    drawRadar(activeZ, pos);
   } catch (e) {
     $('geoBadge').className = 'pill p-bad';
     $('geoBadge').textContent = 'GPS Off';
@@ -184,7 +200,7 @@ if ($('empPhotoInput')) {
     $('userName').textContent = me.employee.name;
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
     if ($('empAvatarTop')) $('empAvatarTop').src = me.employee.photo || './icon-192.png';
-    state.zones = me.zones || [];
+    state.zones = (me.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
     const feats = (me.tenant && me.tenant.features) || {};
     const allowIn = feats.employeeCheckIn !== false;
     const allowOut = feats.employeeCheckOut !== false;

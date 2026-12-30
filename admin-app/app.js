@@ -160,22 +160,71 @@ function renderDateWiseAttendance(targetDate) {
 
 async function loadAll() {
   try {
-    const [dash, att, lv] = await Promise.all([
+    const [dash, att, lv, empsRes, zonesRes] = await Promise.all([
       api('/api/tenant/dashboard'),
       api('/api/tenant/attendance'),
       api('/api/tenant/leaves'),
+      api('/api/tenant/employees').catch(() => ({ employees: [] })),
+      api('/api/tenant/zones').catch(() => ({ zones: [] })),
     ]);
     cachedAdminAtt = att.attendance || [];
     cachedOrgName = dash.tenant.orgName || '';
+    const emps = empsRes.employees || [];
+    const zones = zonesRes.zones || [];
+    const activeZonesCount = zones.filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true').length;
+    const todayAbsent = cachedAdminAtt.filter((a) => toIsoDateIST(a.date) === dash.date && a.status === 'Absent').length;
     $('loginCard').classList.add('hidden');
     $('dashView').classList.remove('hidden');
     $('orgTitle').textContent = dash.tenant.orgName;
     $('adminMeta').textContent = `${dash.tenant.tenantCode} • ${dash.tenant.planName}`;
 
     $('statsRow').innerHTML = `
+      <div class="stat"><b>${emps.length}</b><span class="muted">Staff</span></div>
       <div class="stat"><b>${dash.stats.presentToday}</b><span class="muted">Present</span></div>
+      <div class="stat"><b>${todayAbsent}</b><span class="muted">Absent</span></div>
       <div class="stat"><b>${dash.stats.latePending}</b><span class="muted">Late Pend.</span></div>
-      <div class="stat"><b>${dash.stats.leavePending}</b><span class="muted">Leaves</span></div>`;
+      <div class="stat"><b>${dash.stats.leavePending}</b><span class="muted">Leaves</span></div>
+      <div class="stat"><b>${activeZonesCount}/${zones.length}</b><span class="muted">GPS On</span></div>`;
+
+    if ($('zoneToggleList')) {
+      $('zoneToggleList').innerHTML = zones.length
+        ? zones
+            .map((z) => {
+              const isAct = z.active === true || Number(z.active) === 1 || String(z.active) === 'true';
+              return `<div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div>
+                  <strong>${esc(z.name)}</strong>
+                  <div class="muted">${z.radius_meters}m range • ${isAct ? '<b style="color:#16a34a">Enabled</b>' : '<b style="color:#dc2626">Disabled</b>'}</div>
+                </div>
+                <button class="${isAct ? 'btn-bad' : 'btn-ok'}" style="width:auto;padding:6px 10px;font-size:11px" onclick="toggleAdminZone(${z.id}, ${isAct ? 'false' : 'true'})">${isAct ? 'Disable' : 'Enable'}</button>
+              </div>`;
+            })
+            .join('')
+        : '<div class="muted">No GPS zones configured yet.</div>';
+    }
+
+    if ($('staffMonitorList')) {
+      $('staffMonitorList').innerHTML = emps.length
+        ? emps
+            .map((e) => {
+              const isAct = String(e.status).toLowerCase() === 'active';
+              return `<div class="item">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <img src="${esc(e.photo || './icon-192.png')}" alt="Photo" style="width:34px;height:34px;border-radius:999px;object-fit:cover;border:1px solid #cbd5e1;flex-shrink:0" />
+                  <div style="min-width:0;flex:1">
+                    <strong>${esc(e.employeeId)} — ${esc(e.name)}</strong>
+                    <div class="muted">${esc(e.role)} • CL: ${e.usedCL}/${e.annualCL} • ${e.deviceBound ? 'Locked' : 'Unbound'} • ${isAct ? '<b style="color:#16a34a">Allowed</b>' : '<b style="color:#dc2626">Blocked</b>'}</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+                  <button class="${isAct ? 'btn-bad' : 'btn-ok'}" style="width:auto;padding:5px 9px;font-size:11px" onclick="toggleStaffAccess('${esc(e.employeeId)}', ${isAct ? 'false' : 'true'})">${isAct ? 'Block' : 'Allow'}</button>
+                  <button class="btn-ghost" style="width:auto;padding:5px 9px;font-size:11px" onclick="resetStaffDevice('${esc(e.employeeId)}')">Reset Device</button>
+                </div>
+              </div>`;
+            })
+            .join('')
+        : '<div class="muted">No employees enrolled yet.</div>';
+    }
 
     const late = att.attendance.filter((a) => a.late_approval === 'Pending');
     $('lateList').innerHTML = late.length
@@ -252,6 +301,41 @@ async function reviewLeave(id, status) {
       method: 'POST',
       body: JSON.stringify({ status }),
     });
+    loadAll();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function toggleAdminZone(id, enable) {
+  try {
+    await api(`/api/tenant/zones/${id}/toggle`, {
+      method: 'PUT',
+      body: JSON.stringify({ active: enable }),
+    });
+    loadAll();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function toggleStaffAccess(empId, allow) {
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(empId)}/access`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: allow ? 'Active' : 'Inactive' }),
+    });
+    loadAll();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function resetStaffDevice(empId) {
+  if (!confirm(`Reset bound mobile device for ${empId}?`)) return;
+  try {
+    await api(`/api/tenant/employees/${encodeURIComponent(empId)}/reset-device`, { method: 'POST' });
+    alert(`Device reset for ${empId}.`);
     loadAll();
   } catch (e) {
     alert(e.message);

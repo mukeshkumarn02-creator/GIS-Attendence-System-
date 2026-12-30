@@ -1102,18 +1102,35 @@ async function loadZones() {
 
   $('zoneBody').innerHTML = zones.length
     ? zones
-        .map(
-          (z) => `<tr>
-            <td><strong>${esc(z.name)}</strong></td>
+        .map((z) => {
+          const isActive = z.active === true || Number(z.active) === 1 || String(z.active) === 'true';
+          return `<tr>
+            <td><strong>${esc(z.name)}</strong><br/>${isActive ? `<span class="badge b-ok">✅ Enabled</span>` : `<span class="badge b-bad">⛔ Disabled</span>`}</td>
             <td>${z.latitude}</td>
             <td>${z.longitude}</td>
             <td>${z.radius_meters} m</td>
             <td>${z.max_accuracy_meters} m</td>
-            <td><span class="badge b-warn">🔒 Locked (Developer Only)</span></td>
-          </tr>`
-        )
+            <td style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button class="${isActive ? 'btn-bad' : 'btn-ok'} btn-sm" onclick="toggleZone(${z.id}, ${isActive ? 'false' : 'true'})">${isActive ? 'Disable' : 'Enable'}</button>
+              <span class="badge b-warn">🔒 Edit Locked</span>
+            </td>
+          </tr>`;
+        })
         .join('')
     : `<tr><td colspan="6" class="muted" style="text-align:center">No GPS geofence zone configured yet. You can set it ONCE above.</td></tr>`;
+}
+
+async function toggleZone(id, enable) {
+  try {
+    await api(`/api/tenant/zones/${id}/toggle`, {
+      method: 'PUT',
+      body: JSON.stringify({ active: enable }),
+    });
+    showMsg($('zoneMsg'), enable ? '✅ GPS Location ENABLED.' : '⛔ GPS Location DISABLED.');
+    loadZones();
+  } catch (e) {
+    showMsg($('zoneMsg'), e.message, true);
+  }
 }
 
 $('addZoneBtn').onclick = async () => {

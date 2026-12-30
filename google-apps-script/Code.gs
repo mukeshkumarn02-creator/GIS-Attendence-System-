@@ -1183,6 +1183,19 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, zone: zObj };
     }
 
+    var mToggleZone = pathname.match(/^\/api\/tenant\/zones\/(\d+)\/toggle$/);
+    if (mToggleZone && method === 'PUT') {
+      if (!state.allowed) return fail(403, state.blockReason, state.blockMessage);
+      var tz = readTable(tenantSS, 'Geofence_Zones').find(function (z) { return Number(z.id) === Number(mToggleZone[1]); });
+      if (!tz) return fail(404, 'GPS zone not found.');
+      var nextActive = body.active ? 1 : 0;
+      tz.active = nextActive;
+      tz.updated_at = new Date().toISOString();
+      updateRowObj(tenantSS, 'Geofence_Zones', TENANT_TABS.Geofence_Zones, tz._rowIndex, tz);
+      refreshTenantDerivedTabs(tenantRow, tenantSS);
+      return { ok: true, zone: tz, message: tz.name + (nextActive ? ' enabled.' : ' disabled.') };
+    }
+
     var mDelZone = pathname.match(/^\/api\/tenant\/zones\/(\d+)$/);
     if (mDelZone && method === 'DELETE') {
       return fail(403, 'GEOFENCE_LOCKED', 'GPS Geofence zone lock hai. Sirf Developer Admin hi ise delete ya change kar sakta hai.');
@@ -1728,6 +1741,7 @@ function routeRequest(method, pathname, query, body, token) {
       if (body.longitude !== undefined && isFinite(Number(body.longitude))) targetEdit.longitude = Number(body.longitude);
       if (body.radiusMeters !== undefined && isFinite(Number(body.radiusMeters))) targetEdit.radius_meters = Math.max(10, Number(body.radiusMeters));
       if (body.maxAccuracyMeters !== undefined && isFinite(Number(body.maxAccuracyMeters))) targetEdit.max_accuracy_meters = Math.max(10, Number(body.maxAccuracyMeters));
+      if (body.active !== undefined) targetEdit.active = body.active ? 1 : 0;
       targetEdit.updated_at = new Date().toISOString();
       updateRowObj(zsEdit, 'Geofence_Zones', TENANT_TABS.Geofence_Zones, targetEdit._rowIndex, targetEdit);
       refreshTenantDerivedTabs(ztEdit, zsEdit);

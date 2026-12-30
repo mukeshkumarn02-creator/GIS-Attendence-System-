@@ -72,7 +72,12 @@
         <div id="admPhotoMsg"></div>
       </div>
 
-      <div class="stats" id="statsRow"></div>
+      <div class="stats" id="statsRow" style="grid-template-columns:repeat(3,1fr)"></div>
+
+      <div class="card">
+        <strong>📍 GPS Geofence Locations (Enable / Disable)</strong>
+        <div id="zoneToggleList" style="margin-top:8px"></div>
+      </div>
 
       <div class="card">
         <strong>⏳ Pending Late Approvals</strong>
@@ -94,6 +99,11 @@
           <button id="todayDateBtn" class="btn-ghost" type="button" style="width:auto;padding:8px 10px;font-size:12px">Today</button>
         </div>
         <div id="todayList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <strong>🧑‍💼 Enrolled Staff Monitor</strong>
+        <div id="staffMonitorList" style="margin-top:8px;max-height:360px;overflow-y:auto"></div>
       </div>
     </div>
   </div>

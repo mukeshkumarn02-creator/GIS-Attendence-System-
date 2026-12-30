@@ -865,6 +865,22 @@ async function handleRequest(req, res) {
       return sendJson(res, 201, { ok: true, zone: created });
     }
 
+    const zoneToggleMatch = pathname.match(/^\/api\/tenant\/zones\/(\d+)\/toggle$/);
+    if (zoneToggleMatch && method === 'PUT') {
+      const ctx = requireTenantAuth(req, res, ['tenant_admin']);
+      if (!ctx) return;
+      if (!requireActiveTenant(res, ctx.state)) return;
+      const zId = Number(zoneToggleMatch[1]);
+      const z = ctx.tenantDb.prepare('SELECT * FROM geofence_zones WHERE id = ?').get(zId);
+      if (!z) return sendJson(res, 404, { ok: false, error: 'Zone not found.' });
+      const body = await readJsonBody(req);
+      const nextActive = body.active ? 1 : 0;
+      ctx.tenantDb.prepare('UPDATE geofence_zones SET active = ?, updated_at = ? WHERE id = ?').run(nextActive, new Date().toISOString(), zId);
+      const updated = ctx.tenantDb.prepare('SELECT * FROM geofence_zones WHERE id = ?').get(zId);
+      scheduleOrgGoogleSheetSync(ctx.state.tenantCode, 'zone_toggled');
+      return sendJson(res, 200, { ok: true, zone: updated });
+    }
+
     const zoneDeleteMatch = pathname.match(/^\/api\/tenant\/zones\/(\d+)$/);
     if (zoneDeleteMatch && method === 'DELETE') {
       return sendJson(res, 403, {
