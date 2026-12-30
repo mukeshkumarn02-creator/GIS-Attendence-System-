@@ -99,15 +99,69 @@ function drawRadar(zone, pos) {
   dot(ux, uy, '#2563eb', 'You');
 }
 
+function showPopup(title, text, isErr = false) {
+  let pop = $('empCenterPopup');
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'empCenterPopup';
+    pop.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:18px;';
+    document.body.appendChild(pop);
+  }
+  const col = isErr ? '#dc2626' : '#16a34a';
+  const bg = isErr ? '#fee2e2' : '#dcfce7';
+  const icon = isErr ? '❌' : '✅';
+  pop.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:22px 24px;width:min(360px,100%);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);border-top:5px solid ${col}">
+    <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:999px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:26px">${icon}</div>
+    <h3 style="margin:0 0 6px;font-size:18px;color:${col}">${esc(title)}</h3>
+    <div id="empPopupBody" style="font-size:13px;line-height:1.5;color:#334155;margin-bottom:16px">${esc(text)}</div>
+    <button id="empPopupOk" class="${isErr ? 'btn-bad' : 'btn-ok'}" type="button" style="width:auto;min-width:110px;padding:10px 22px">OK</button>
+  </div>`;
+  pop.style.display = 'flex';
+  const close = () => { pop.style.display = 'none'; };
+  $('empPopupOk').onclick = close;
+  pop.onclick = (e) => { if (e.target === pop) close(); };
+}
+
 function getLocation() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('GPS not supported on this device/browser.'));
+    // Step 1: fast high-accuracy GPS (allows recent 60s cached fix)
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      (e) => reject(new Error(`GPS error: ${e.message}`)),
-      { enableHighAccuracy: true, timeout: 12000 }
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, ts: Date.now() }),
+      () => {
+        // Step 2: automatic fallback to standard network/assisted GPS so indoor devices don't timeout
+        navigator.geolocation.getCurrentPosition(
+          (p2) => resolve({ latitude: p2.coords.latitude, longitude: p2.coords.longitude, accuracy: p2.coords.accuracy, ts: Date.now() }),
+          (e2) => reject(new Error(`GPS error: ${e2.message}. Turn ON Phone Location & try outdoors.`)),
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
     );
   });
+}
+
+function checkClientGeofence(pos, zones) {
+  const active = (zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
+  if (!active.length) return { ok: false, message: 'No active GPS location configured.' };
+  const rad = Math.PI / 180, R = 6371000;
+  let best = null;
+  for (const z of active) {
+    const dLat = (pos.latitude - Number(z.latitude)) * rad;
+    const dLng = (pos.longitude - Number(z.longitude)) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(Number(z.latitude) * rad) * Math.cos(pos.latitude * rad) * Math.sin(dLng / 2) ** 2;
+    const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const radius = Number(z.radius_meters || 100);
+    const maxAcc = Number(z.max_accuracy_meters || 100);
+    if (!best || dist < best.distanceMeters) best = { zoneName: z.name, distanceMeters: dist, radiusMeters: radius, maxAcc };
+    if (dist <= radius) {
+      if (Number(pos.accuracy) > maxAcc) {
+        return { ok: false, message: `GPS accuracy too low (${Math.round(pos.accuracy)}m > ${maxAcc}m). Move outdoors & tap Refresh GPS.` };
+      }
+      return { ok: true, zoneName: z.name, distanceMeters: dist, radiusMeters: radius };
+    }
+  }
+  return { ok: false, message: `You are ${Math.round(best.distanceMeters)}m away from ${best.zoneName} (allowed range: ${best.radiusMeters}m).` };
 }
 
 function nearestZone(zones, pos) {
@@ -301,22 +355,55 @@ $('refreshGpsBtn').onclick = refreshGps;
 
 $('checkInBtn').onclick = async () => {
   try {
-    const pos = state.lastPos || (await getLocation());
+    const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
+    const pos = isFresh ? state.lastPos : await getLocation();
     state.lastPos = pos;
-    drawRadar(state.zones[0], pos);
-    const res = await api('/api/employee/attendance/check-in', { method: 'POST', body: JSON.stringify(pos) });
-    showMsg($('actionMsg'), `Checked in! Status: ${res.policy.status} (${Math.round(res.geo.distanceMeters)}m from ${res.geo.zoneName}).`);
-    loadHistory();
+    drawRadar(nearestZone(state.zones, pos), pos);
+
+    const check = checkClientGeofence(pos, state.zones);
+    if (!check.ok) {
+      showMsg($('actionMsg'), check.message, true);
+      showPopup('Check-In Failed', check.message, true);
+      return;
+    }
+
+    // Show instant Check-In success popup right away, then sync in background!
+    const nowIst = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date());
+    const initText = `Time: ${nowIst} IST • ${check.zoneName} (${Math.round(check.distanceMeters)}m)\nSyncing to server...`;
+    showPopup('Checked In Successfully!', initText, false);
+    showMsg($('actionMsg'), `✅ Checked In at ${nowIst} IST (${check.zoneName}, ${Math.round(check.distanceMeters)}m). Syncing...`);
+
+    // Sync to Google Sheets backend in background
+    api('/api/employee/attendance/check-in', { method: 'POST', body: JSON.stringify(pos) })
+      .then((res) => {
+        const doneText = `Time: ${nowIst} IST • ${res.geo.zoneName} (${Math.round(res.geo.distanceMeters)}m)\nStatus: ${res.policy.status} • Synced!`;
+        if ($('empPopupBody')) $('empPopupBody').textContent = doneText;
+        showMsg($('actionMsg'), `✅ Checked in & synced! Status: ${res.policy.status} (${Math.round(res.geo.distanceMeters)}m from ${res.geo.zoneName}).`);
+        loadHistory();
+      })
+      .catch((e) => {
+        showPopup('Sync Failed', e.message, true);
+        showMsg($('actionMsg'), e.message, true);
+      });
   } catch (e) {
     showMsg($('actionMsg'), e.message, true);
+    showPopup('GPS Error', e.message, true);
   }
 };
 
 $('checkOutBtn').onclick = async () => {
   try {
-    const pos = state.lastPos || (await getLocation());
+    const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
+    const pos = isFresh ? state.lastPos : await getLocation();
     state.lastPos = pos;
     const res = await api('/api/employee/attendance/check-out', { method: 'POST', body: JSON.stringify(pos) });
+    showPopup('Checked Out Successfully!', `Status: ${res.policy.status}`, false);
     showMsg($('actionMsg'), `Checked out! Status: ${res.policy.status}`);
     loadHistory();
   } catch (e) {
@@ -326,12 +413,14 @@ $('checkOutBtn').onclick = async () => {
           method: 'POST',
           body: JSON.stringify({ ...state.lastPos, earlyCheckoutConfirmed: true }),
         });
+        showPopup('Checked Out (Half CL)', `Status: ${res.policy.status}`, false);
         showMsg($('actionMsg'), `Checked out with Half CL (${res.policy.status}).`);
         loadHistory();
         return;
       }
     }
     showMsg($('actionMsg'), e.message, true);
+    showPopup('Check-Out Failed', e.message, true);
   }
 };
 
