@@ -179,13 +179,25 @@ function nearestZone(zones, pos) {
   return best;
 }
 
+function getSelectedZones() {
+  const selId = $('centerSelect') ? $('centerSelect').value : '';
+  if (!selId) return state.zones;
+  const chosen = state.zones.filter((z) => String(z.id) === String(selId));
+  return chosen.length ? chosen : state.zones;
+}
+
+function getTargetZone(pos) {
+  const pool = getSelectedZones();
+  return nearestZone(pool, pos);
+}
+
 async function refreshGps() {
   try {
     const pos = await getLocation();
     state.lastPos = pos;
     $('geoBadge').className = 'pill p-ok';
     $('geoBadge').textContent = `±${Math.round(pos.accuracy)}m`;
-    const activeZ = nearestZone(state.zones, pos);
+    const activeZ = getTargetZone(pos);
     $('geoDetail').textContent = `Lat: ${pos.latitude.toFixed(6)}, Lng: ${pos.longitude.toFixed(6)} (${state.zones.length} active zone${state.zones.length === 1 ? '' : 's'})`;
     drawRadar(activeZ, pos);
   } catch (e) {
@@ -255,6 +267,18 @@ if ($('empPhotoInput')) {
     $('userMeta').textContent = `${me.employee.employeeId} • ${me.tenant.orgName} (${me.tenant.tenantCode})`;
     if ($('empAvatarTop')) $('empAvatarTop').src = me.employee.photo || './icon-192.png';
     state.zones = (me.zones || []).filter((z) => z.active === true || Number(z.active) === 1 || String(z.active) === 'true');
+    if ($('centerSelect')) {
+      const prevSel = $('centerSelect').value;
+      $('centerSelect').innerHTML =
+        `<option value="">Auto (Nearest Enabled Center)</option>` +
+        state.zones.map((z) => `<option value="${esc(z.id)}">📍 ${esc(z.name)} (${z.radius_meters}m)</option>`).join('');
+      if (prevSel && state.zones.some((z) => String(z.id) === String(prevSel))) {
+        $('centerSelect').value = prevSel;
+      }
+      $('centerSelect').onchange = () => {
+        drawRadar(getTargetZone(state.lastPos), state.lastPos);
+      };
+    }
     const feats = (me.tenant && me.tenant.features) || {};
     const allowIn = feats.employeeCheckIn !== false;
     const allowOut = feats.employeeCheckOut !== false;
@@ -358,9 +382,10 @@ $('checkInBtn').onclick = async () => {
     const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
     const pos = isFresh ? state.lastPos : await getLocation();
     state.lastPos = pos;
-    drawRadar(nearestZone(state.zones, pos), pos);
+    const targetZones = getSelectedZones();
+    drawRadar(getTargetZone(pos), pos);
 
-    const check = checkClientGeofence(pos, state.zones);
+    const check = checkClientGeofence(pos, targetZones);
     if (!check.ok) {
       showMsg($('actionMsg'), check.message, true);
       showPopup('Check-In Failed', check.message, true);
@@ -402,6 +427,12 @@ $('checkOutBtn').onclick = async () => {
     const isFresh = state.lastPos && state.lastPos.ts && Date.now() - state.lastPos.ts < 120000;
     const pos = isFresh ? state.lastPos : await getLocation();
     state.lastPos = pos;
+    const checkOutGeo = checkClientGeofence(pos, getSelectedZones());
+    if (!checkOutGeo.ok) {
+      showMsg($('actionMsg'), checkOutGeo.message, true);
+      showPopup('Check-Out Failed', checkOutGeo.message, true);
+      return;
+    }
     const res = await api('/api/employee/attendance/check-out', { method: 'POST', body: JSON.stringify(pos) });
     showPopup('Checked Out Successfully!', `Status: ${res.policy.status}`, false);
     showMsg($('actionMsg'), `Checked out! Status: ${res.policy.status}`);
