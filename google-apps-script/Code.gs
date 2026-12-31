@@ -1614,6 +1614,25 @@ function routeRequest(method, pathname, query, body, token) {
       return { ok: true, message: 'Password updated successfully.' };
     }
 
+    var mDevResetPwd = pathname.match(/^\/api\/dev\/tenants\/([^/]+)\/reset-password$/);
+    if (mDevResetPwd && method === 'POST') {
+      var rpRow = findTenant(masterSS, decodeURIComponent(mDevResetPwd[1]));
+      if (!rpRow) return fail(404, 'Tenant not found.');
+      var rpNew = String(body.newPassword || 'School@123').trim();
+      if (rpNew.length < 6) return fail(400, 'Password must be at least 6 characters.');
+      rpRow.password_hash = hashSecret(rpNew);
+      rpRow.updated_at = new Date().toISOString();
+      updateRowObj(masterSS, 'Tenants', MASTER_TABS.Tenants, rpRow._rowIndex, rpRow);
+      logAudit(masterSS, auth.email, 'TENANT_PASSWORD_RESET', rpRow.tenant_code, 'Admin login password reset by Developer');
+      return {
+        ok: true,
+        tenantCode: rpRow.tenant_code,
+        email: rpRow.owner_email,
+        newPassword: rpNew,
+        message: 'Password reset successfully for ' + rpRow.org_name
+      };
+    }
+
     var mDevUp = pathname.match(/^\/api\/dev\/tenants\/([^/]+)\/upgrade$/);
     if (mDevUp && method === 'POST') {
       var uRow = findTenant(masterSS, decodeURIComponent(mDevUp[1]));
